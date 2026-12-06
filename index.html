@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roulette Tournament — Онлайн</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --panel: #151924;
+      --panel-2: #1c2231;
+      --border: #2b3348;
+      --text: #eef2f7;
+      --muted: #8c96ab;
+      --accent: #7c5cff;
+      --accent-hover: #9176ff;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --trap: #f59e0b;
+      --special: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 48px; }
+    a { color: #a5b4fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      background: rgba(21, 25, 36, 0.92); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border); padding: 12px 22px;
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 30;
+    }
+    .brand { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+    .brand span { color: var(--accent); }
+    .sync-pill {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .sync-pill.err { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }
+
+    .nav-group, .player-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+      transition: 0.15s;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); background: #242b3d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.good { background: rgba(34, 197, 94, 0.16); border-color: var(--good); color: #86efac; }
+    button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--bad); color: #fca5a5; }
+    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .wrap { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .board-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+    .profile-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start; }
+    @media (max-width: 960px) {
+      .board-layout, .profile-layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2, .card h3 { font-size: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .kpi .num { font-size: 20px; font-weight: 800; margin-top: 4px; }
+
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .badge.good { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+    .badge.bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    .badge.trap { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+    .badge.special { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+    .badge.neutral { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
+
+    /* Dice */
+    .dice-row { display: flex; gap: 14px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
+    .die-box { text-align: center; }
+    .die {
+      width: 66px; height: 66px; border-radius: 14px; background: var(--panel-2);
+      border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center;
+      font-size: 25px; font-weight: 900;
+    }
+    .die.roll { animation: diceSpin 0.4s infinite; border-color: var(--trap); }
+    @keyframes diceSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      50% { transform: rotate(15deg) scale(1.08); }
+      100% { transform: rotate(-12deg) scale(0.96); }
+    }
+
+    /* Wheel */
+    .wheel-wrap { display: flex; flex-direction: column; align-items: center; }
+    .pointer {
+      width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
+      border-top: 22px solid #f43f5e; margin-bottom: -8px; z-index: 5;
+    }
+    .wheel-circle {
+      width: 340px; height: 340px; max-width: 84vw; max-height: 84vw;
+      border-radius: 50%; border: 4px solid var(--border); overflow: hidden;
+      background: #10131b; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    svg#wheelSvg { width: 100%; height: 100%; transform-origin: 50% 50%; }
+
+    .item-row {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; }
+    .rec-item { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .rec-item:last-child { border-bottom: none; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+
+    input, select, textarea {
+      background: #10131c; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px; max-width: 460px; width: 100%;
+    }
+    .game-thumb {
+      width: 56px; height: 74px; object-fit: cover; border-radius: 6px;
+      background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    🎲 <span>NASRAL</span> EVENT
+    <span id="syncStatus" class="sync-pill">Подключение...</span>
+  </div>
+  <div class="nav-group">
+    <button id="btn-board" class="active" onclick="setTab('board')">Главная</button>
+    <button id="btn-profile" onclick="setTab('profile')">Профиль</button>
+    <button id="btn-pool" onclick="setTab('pool')">Пул игр (<span id="poolCount">0</span>)</button>
+  </div>
+  <div class="player-group" id="playerButtons"></div>
+</header>
+
+<div class="wrap">
+  <div id="tab-board"></div>
+  <div id="tab-profile" style="display:none;"></div>
+  <div id="tab-pool" style="display:none;"></div>
+</div>
+
+<!-- МОДАЛКА ЗАВЕРШЕНИЯ / ДРОПА -->
+<div class="modal-bg" id="endModal">
+  <div class="modal">
+    <h3 id="endModalTitle" style="margin-bottom:8px;">Завершение игры</h3>
+    <p class="muted" id="endModalSub" style="margin-bottom:12px;"></p>
+    <label class="muted">Оценка игре (1–10):</label>
+    <input type="number" id="endRating" min="1" max="10" step="0.5" value="7.5" style="margin:6px 0 12px;" />
+    <label class="muted" id="endReviewLabel">Отзыв / причина дропа:</label>
+    <textarea id="endReview" rows="3" placeholder="Впечатления или причина дропа..." style="margin:6px 0 14px;"></textarea>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button onclick="closeEndModal()">Отмена</button>
+      <button id="endConfirmBtn" class="good" onclick="confirmEndGame()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CATEGORIES = {
+  1: { name: "Земли Стрелков и Клинков", tags: ["Shooter", "Fighting", "Hack-and-Slash", "Beat-em-Up"] },
+  2: { name: "Королевства Ролевых Игр", tags: ["Role-Playing"] },
+  3: { name: "Башни Головоломок и Платформ", tags: ["Platform", "Puzzle", "Point-and-Click", "Hidden-Object"] },
+  4: { name: "Цитадели Стратегов", tags: ["Strategy/Tactical", "Strategy", "Tactical", "Tower-Defense", "City-Building"] },
+  5: { name: "Трассы Скорости и Моторов", tags: ["Racing/Driving"] },
+  6: { name: "Пустоши Ужаса и Выживания", tags: ["Horror", "Survival", "Survival-Horror"] },
+  7: { name: "Тропы Приключений", tags: ["Adventure", "Action"] }
+};
+
+const COLORS = ["#6366f1","#8b5cf6","#ec4899","#f43f5e","#f97316","#eab308","#22c55e","#14b8a6","#06b6d4","#3b82f6"];
+
+const cfg = window.EVENT_CONFIG || {};
+const hasSupabase = cfg.supabaseUrl && !cfg.supabaseUrl.includes("ВСТАВЬ_СЮДА") && cfg.supabaseAnonKey && !cfg.supabaseAnonKey.includes("ВСТАВЬ_СЮДА");
+const sb = hasSupabase ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+
+let state = {
+  tab: "board",
+  activePlayerId: "shavdav",
+  players: [],
+  games: [],
+  history: [],
+  bets: []
+};
+
+let endMode = "completed"; // 'completed' | 'dropped'
+let wheelDeg = 0;
+let spinning = false;
+let rolling = false;
+let audioCtx = null;
+
+function playTick() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = 680;
+    gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.035);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.04);
+  } catch (e) {}
+}
+
+function getGameCategoryId(game) {
+  const tags = Array.isArray(game.tags) ? game.tags : [];
+  for (let id = 1; id <= 6; id++) {
+    if (tags.some(t => CATEGORIES[id].tags.includes(t))) return id;
+  }
+  return 7;
+}
+
+function defaultMods() {
+  return {
+    dropPct: 0.5,
+    scoreMult: 1,
+    rerolls: 0,
+    noDrop: false,
+    noGuides: false,
+    minDiff: false,
+    maxDiff: false,
+    fastPenalty: false,
+    heavyBurden: false,
+    rollTax: false,
+    jinxNextRoll: false,
+    fumbleChance50: false,
+    fogDouble: false,
+    fogZero: false,
+    trapCapBonus: 0,
+    trapCapPenalty: 0,
+    wheelCategoryId: null,
+    wheelEra: null, // 'pre2012' | 'post2012'
+    aiOraclePct: 0,
+    aiOracleGame: null
+  };
+}
+
+function ensurePlayerShape(pl) {
+  return {
+    ...pl,
+    points: pl.points ?? 0,
+    rolls: pl.rolls ?? 3,
+    streak: pl.streak ?? 0,
+    phase: pl.phase || "dice",
+    elapsed_sec: pl.elapsed_sec ?? 0,
+    timer_running: !!pl.timer_running,
+    own_roulette_pts: pl.own_roulette_pts ?? 0,
+    enemy_roulette_pts: pl.enemy_roulette_pts ?? 0,
+    modifiers: { ...defaultMods(), ...(pl.modifiers || {}) },
+    active_effects: Array.isArray(pl.active_effects) ? pl.active_effects : [],
+    traps_inventory: Array.isArray(pl.traps_inventory) ? pl.traps_inventory : [],
+    global_events: Array.isArray(pl.global_events) ? pl.global_events : []
+  };
+}
+
+async function initApp() {
+  const pill = document.getElementById("syncStatus");
+  if (!sb) {
+    pill.textContent = "Локальный режим (заполни config.js)";
+    pill.classList.add("err");
+    state.players = [
+      ensurePlayerShape({ id: "shavdav", name: "shavdav", points: 0, rolls: 3 }),
+      ensurePlayerShape({ id: "toad", name: "toad", points: 0, rolls: 3 })
+    ];
+    state.games = [
+      { id: 1, title: "Ведьмак 3: Дикая Охота", genre: "Role-Playing", tags: ["Role-Playing"], hltb_hours: 52, rating: null, difficulty: 3, release_year: 2015, cover_url: "" },
+      { id: 2, title: "Sekiro: Shadows Die Twice", genre: "Role-Playing", tags: ["Role-Playing"], hltb_hours: 30, rating: null, difficulty: 5, release_year: 2019, cover_url: "" },
+      { id: 3, title: "The White Chamber", genre: "Point-and-Click", tags: ["Point-and-Click"], hltb_hours: 2, rating: null, difficulty: 1, release_year: 2005, cover_url: "" }
+    ];
+    render();
+    return;
+  }
+
+  await reloadAll();
+  pill.textContent = "Supabase Online";
+
+  sb.channel("event-sync")
+    .on("postgres_changes", { event: "*", schema: "public", table: "players" }, reloadAll)
+    .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, reloadAll)
+    .on("postgres_changes", { event: "*", schema: "public", table: "roulette_bets" }, reloadAll)
+    .on("postgres_changes", { event: "*", schema: "public", table: "games" }, reloadAll)
+    .subscribe();
+}
+
+async function reloadAll() {
+  if (!sb) return;
+  const [pRes, gRes, hRes, bRes] = await Promise.all([
+    sb.from("players").select("*").order("points", { ascending: false }),
+    sb.from("games").select("*").order("id", { ascending: true }),
+    sb.from("game_history").select("*").order("created_at", { ascending: false }).limit(60),
+    sb.from("roulette_bets").select("*")
+  ]);
+  if (pRes.data) state.players = pRes.data.map(ensurePlayerShape);
+  if (gRes.data) state.games = gRes.data;
+  if (hRes.data) state.history = hRes.data;
+  if (bRes.data) state.bets = bRes.data;
+  render();
+}
+
+async function persistPlayer(pl) {
+  const clean = ensurePlayerShape(pl);
+  clean.updated_at = new Date().toISOString();
+  const idx = state.players.findIndex(x => x.id === clean.id);
+  if (idx >= 0) state.players[idx] = clean;
+  render();
+  if (sb) {
+    await sb.from("players").upsert(clean);
+  }
+}
+
+// Таймер
+setInterval(() => {
+  const now = Date.now();
+  let tickChanged = false;
+  state.players.forEach(pl => {
+    if (pl.phase === "playing" && pl.timer_running && pl.last_tick) {
+      const diff = Math.floor((now - pl.last_tick) / 1000);
+      if (diff >= 1) {
+        pl.elapsed_sec += diff;
+        pl.last_tick = now;
+        tickChanged = true;
+      }
+    }
+  });
+  if (tickChanged) {
+    const active = getCurrentPlayer();
+    const el = document.getElementById("liveClock");
+    if (el && active.phase === "playing") el.textContent = fmtSec(active.elapsed_sec);
+    const dropBtn = document.getElementById("dropBtn");
+    if (dropBtn && active.phase === "playing") {
+      dropBtn.disabled = active.modifiers.noDrop || active.elapsed_sec < 1800;
+    }
+  }
+}, 1000);
+
+setInterval(() => {
+  state.players.forEach(pl => {
+    if (pl.phase === "playing" && pl.timer_running && sb) {
+      sb.from("players").update({ elapsed_sec: pl.elapsed_sec, last_tick: Date.now() }).eq("id", pl.id);
+    }
+  });
+}, 10000);
+
+function fmtSec(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+}
+
+function getCurrentPlayer() {
+  return state.players.find(p => p.id === state.activePlayerId) || state.players[0];
+}
+
+function getRank(playerId) {
+  const sorted = [...state.players].sort((a, b) => b.points - a.points);
+  return sorted.findIndex(p => p.id === playerId) + 1;
+}
+
+// 42 фэнтези-эффекта
+const FANTASY_EFFECTS = {
+  posInstant: [
+    { name: "Мешочек звонких монет", desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
+    { name: "Сундук казначея", desc: "Мгновенно даёт +4 очка.", apply: (p) => { p.points += 4; return "+4 очка"; } },
+    { name: "Благословение отстающего", desc: "Очки по позиции в топе (1 место: +1, 2 место: +3, 3 место: +5).", apply: (p, st) => {
+      const r = getRank(p.id);
+      const pts = r === 1 ? 1 : (r === 2 ? 3 : 5);
+      p.points += pts;
+      return `+${pts} очка (место #${r})`;
+    }},
+    { name: "Зеркало чужой удачи", desc: "Очки равны числу активных баффов другого игрока.", apply: (p, st) => {
+      const other = st.players.find(x => x.id !== p.id);
+      const cnt = other ? other.active_effects.filter(e => e.kind === "pos").length : 0;
+      p.points += cnt;
+      return `+${cnt} очка за баффы соперника`;
+    }},
+    { name: "Укрепление бастиона", desc: "Лимит подлянок на тебе снижен на 1 на этот ход.", apply: (p) => { p.modifiers.trapCapPenalty += 1; return "Лимит подлянок -1"; } },
+    { name: "Кость теневого гильдейца", desc: "Даёт 1 бросок, гарантирующий Подлянку в инвентарь.", apply: (p) => {
+      const trap = pickRandomTrap();
+      p.traps_inventory.push(trap);
+      return `Получена подлянка: ${trap.name}`;
+    }}
+  ],
+  posAuto: [
+    { name: "Мягкое приземление", desc: "Следующий дроп снимет 25% от базы вместо 50%.", apply: (p) => { p.modifiers.dropPct = 0.25; return "Дроп -25%"; } },
+    { name: "Туман великой удачи", desc: "Один случайный модификатор (кроме времени) удвоится — узнаешь после финиша.", apply: (p) => { p.modifiers.fogDouble = true; return "Туман удачи активен"; } },
+    { name: "Алхимический катализатор", desc: "Улучшает активный бафф или даёт +25% к стоимости игры.", apply: (p) => {
+      if (p.modifiers.dropPct === 0.25) { p.modifiers.dropPct = 0.10; return "Дроп улучшен до 10%"; }
+      p.modifiers.scoreMult = +(p.modifiers.scoreMult + 0.25).toFixed(2);
+      return "Бонус +25% к стоимости игры";
+    }},
+    { name: "Знак Квен", desc: "Блокирует следующую подлянку или снимает одну активную негативную.", apply: (p) => {
+      const negIdx = p.active_effects.findIndex(e => e.kind === "neg" || e.kind === "trap");
+      if (negIdx >= 0) {
+        const removed = p.active_effects.splice(negIdx, 1)[0];
+        return `Снят эффект: ${removed.name}`;
+      }
+      p.active_effects.push({ id: Date.now(), kind: "pos", name: "Знак Квен", desc: "Защищает от следующей подлянки." });
+      return "Щит Квен активирован";
+    }}
+  ],
+  posWheel: [
+    { name: "Эликсир триумфа", desc: "+15% к итоговым очкам после всех бонусов и штрафов.", apply: (p) => { p.modifiers.scoreMult = +(p.modifiers.scoreMult + 0.15).toFixed(2); return "+15% к финальным очкам"; } },
+    { name: "Свиток миролюбия", desc: "Разрешён минимальный уровень сложности (кроме режима бога / без врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
+    { name: "Фолиант запретных знаний", desc: "Разрешены гайды, любая инфа, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и гличи"; } },
+    { name: "Песочные часы судьбы", desc: "Даёт +1 реролл выпавшей игры (сбрасывает стрик при использовании).", apply: (p) => { p.modifiers.rerolls += 1; return "+1 реролл"; } }
+  ],
+  neutral: [
+    { name: "Весы равновесия", desc: "+1 за каждый негативный эффект, -1 за каждый положительный.", apply: (p) => {
+      const neg = p.active_effects.filter(e => e.kind === "neg" || e.kind === "trap").length;
+      const pos = p.active_effects.filter(e => e.kind === "pos").length;
+      const delta = neg - pos;
+      p.points += delta;
+      return `Весы: ${delta >= 0 ? "+" : ""}${delta} очк.`;
+    }},
+    { name: "Вихрь забвения", desc: "Сбрасывает один случайный активный эффект.", apply: (p) => {
+      if (!p.active_effects.length) return "Сбрасывать нечего";
+      const idx = Math.floor(Math.random() * p.active_effects.length);
+      const rem = p.active_effects.splice(idx, 1)[0];
+      return `Сброшен: ${rem.name}`;
+    }},
+    { name: "Зов определённых земель", desc: "Следующее колесо состоит только из игр случайной категории (1–7).", apply: (p) => {
+      const catId = Math.floor(Math.random() * 7) + 1;
+      p.modifiers.wheelCategoryId = catId;
+      return `Категория колеса: ${CATEGORIES[catId].name}`;
+    }},
+    { name: "Аномалия ИИ-оракула", desc: "В колесе появляется игра от нейросети (4–30ч) на 15% колеса.", apply: (p) => {
+      const hrs = Math.floor(Math.random() * 27) + 4;
+      p.modifiers.aiOraclePct = 0.15;
+      p.modifiers.aiOracleGame = { id: -Date.now(), title: `Оракул ИИ: Хроники Бездны (${hrs}ч)`, genre: "Adventure", tags: ["Adventure"], hltb_hours: hrs, difficulty: 3, release_year: 2025 };
+      return `Игра от ИИ (${hrs}ч) займёт 15% колеса`;
+    }},
+    { name: "Портал в древнюю эпоху", desc: "Следующее колесо — только игры до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
+    { name: "Портал в новую эру", desc: "Следующее колесо — только игры после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } }
+  ],
+  neg: [
+    { name: "Дырявый кошель", desc: "Мгновенно отнимает -3 очка.", apply: (p) => { p.points -= 3; return "-3 очка"; } },
+    { name: "Кровавая клятва", desc: "Следующий дроп снимет 100% от базы вместо 50%.", apply: (p) => { p.modifiers.dropPct = 1.0; return "Дроп снимет 100% базы"; } },
+    { name: "Налог за спешку", desc: "-20% очков (до -10), если пройдено быстрее HLTB более чем на 3ч.", apply: (p) => { p.modifiers.fastPenalty = true; return "Штраф за быстрый финиш активен"; } },
+    { name: "Туман забвения", desc: "Один случайный модификатор (кроме времени) не учитывается — узнаешь после игры.", apply: (p) => { p.modifiers.fogZero = true; return "Туман забвения активен"; } },
+    { name: "Брешь в стенах", desc: "Обнуляет счётчик полученных подлянок — могут кидать снова.", apply: (p) => {
+      p.active_effects = p.active_effects.filter(e => !e.fromTrap);
+      return "Счётчик подлянок обнулён";
+    }},
+    { name: "Проклятие осечки", desc: "Активация следующего баффа провалится с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
+    { name: "Открытые ворота", desc: "Лимит подлянок на тебе увеличен на 1 до конца игры.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Лимит подлянок +1"; } },
+    { name: "Тяжесть ноши", desc: "Штраф по HLTB: ≤10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф «Тяжесть ноши»"; } },
+    { name: "Налог на азарт", desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
+    { name: "Рикошет коварства", desc: "Применяет на тебя случайную подлянку из твоего инвентаря.", apply: (p, st) => {
+      if (!p.traps_inventory.length) return "Нет подлянок в инвентаре";
+      const tr = p.traps_inventory.shift();
+      return applyTrapToPlayer(tr, p, p, st);
+    }},
+    { name: "Великое очищение", desc: "Снимает все положительные эффекты.", apply: (p) => {
+      p.active_effects = p.active_effects.filter(e => e.kind !== "pos");
+      p.modifiers.scoreMult = 1;
+      return "Все баффы сняты";
+    }},
+    { name: "Карманная кража", desc: "Снимает один случайный положительный эффект.", apply: (p) => {
+      const idx = p.active_effects.findIndex(e => e.kind === "pos");
+      if (idx === -1) return "Положительных эффектов нет";
+      const rem = p.active_effects.splice(idx, 1)[0];
+      return `Украден бафф: ${rem.name}`;
+    }},
+    { name: "Испытание кошмаром", desc: "Максимальная сложность (кроме режимов с одной жизнью).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } }
+  ],
+  traps: [
+    { id: "t1", name: "Вампирская подать", kind: "vampire", desc: "Цель получит -6 очков за игру, ты получишь +3, когда он пройдёт." },
+    { id: "t2", name: "Увядание наград", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
+    { id: "t3", name: "Печать немоты", kind: "silence", desc: "Следующий положительный эффект цели перестанет работать." },
+    { id: "t4", name: "Зеркальный вор", kind: "stealCopy", desc: "Копирует любой активный положительный эффект цели себе." },
+    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет игру от ИИ (4–30ч) на 10% колеса цели." },
+    { id: "t6", name: "Развеивание чар", kind: "dispel", desc: "Цель теряет случайный положительный эффект." },
+    { id: "t7", name: "Сглаз кубиков", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." }
+  ],
+  globals: [
+    { id: "g1", name: "Эпоха спринтеров", desc: "Игры <8ч HLTB дают всем +7 очков." },
+    { id: "g2", name: "Ностальгия по классике", desc: "Игры до 2012 года дают всем +15% очков." },
+    { id: "g3", name: "Свежая кровь", desc: "Игры после 2012 года дают всем +10% очков." },
+    { id: "g4", name: "Благосклонность гильдии", desc: "Игры случайной категории дают всем +10% очков." }
+  ]
+};
+
+function pickRandomTrap() {
+  const base = FANTASY_EFFECTS.traps[Math.floor(Math.random() * FANTASY_EFFECTS.traps.length)];
+  return { ...base, uid: Date.now() + "_" + Math.random().toString(36).slice(2, 7) };
+}
+
+function applyTrapToPlayer(trap, target, caster, st) {
+  const kvenIdx = target.active_effects.findIndex(e => e.name === "Знак Квен");
+  if (kvenIdx >= 0 && target.id !== caster.id) {
+    target.active_effects.splice(kvenIdx, 1);
+    return `Знак Квен заблокировал подлянку «${trap.name}»!`;
+  }
+
+  const maxAllowed = 3 + target.modifiers.trapCapBonus - target.modifiers.trapCapPenalty;
+  const currentTraps = target.active_effects.filter(e => e.fromTrap).length;
+  if (currentTraps >= Math.max(1, maxAllowed) && target.id !== caster.id) {
+    return `У ${target.name} достигнут лимит подлянок (${Math.max(1, maxAllowed)})!`;
+  }
+
+  let note = `Подлянка «${trap.name}» наложена на ${target.name}`;
+  if (trap.kind === "vampire") {
+    target.modifiers.vampireFrom = caster.id;
+    note = `Вампирская подать на ${target.name} (-6 ему, +3 ${caster.name} при финише)`;
+  } else if (trap.kind === "wither") {
+    target.modifiers.witherMods = true;
+  } else if (trap.kind === "silence") {
+    target.modifiers.silenceNextPos = true;
+  } else if (trap.kind === "stealCopy") {
+    const posEff = target.active_effects.find(e => e.kind === "pos");
+    if (posEff && caster.id !== target.id) {
+      caster.active_effects.push({ ...posEff, id: Date.now(), note: `Скопировано у ${target.name}` });
+      note = `${caster.name} скопировал «${posEff.name}» у ${target.name}`;
+    }
+  } else if (trap.kind === "aiTrap") {
+    const hrs = Math.floor(Math.random() * 27) + 4;
+    target.modifiers.aiOraclePct = 0.10;
+    target.modifiers.aiOracleGame = { id: -Date.now(), title: `Подкидыш ИИ: Тайна глубин (${hrs}ч)`, genre: "Horror", tags: ["Horror"], hltb_hours: hrs, difficulty: 4, release_year: 2024 };
+    note = `Подкидыш ИИ (${hrs}ч) добавлен в колесо ${target.name} (10%)`;
+  } else if (trap.kind === "dispel") {
+    const idx = target.active_effects.findIndex(e => e.kind === "pos");
+    if (idx >= 0) {
+      const rem = target.active_effects.splice(idx, 1)[0];
+      note = `Снят бафф «${rem.name}» у ${target.name}`;
+    }
+  } else if (trap.kind === "hexDice") {
+    target.modifiers.jinxNextRoll = true;
+  }
+
+  target.active_effects.push({
+    id: Date.now() + Math.random(),
+    kind: "trap",
+    fromTrap: true,
+    name: trap.name,
+    desc: trap.desc
+  });
+  return note;
+}
+
+async function rollDiceAction() {
+  const p = getCurrentPlayer();
+  if (p.rolls <= 0 || rolling) return;
+  rolling = true;
+  p.rolls -= 1;
+  if (p.modifiers.rollTax) {
+    p.points -= 1;
+  }
+  render();
+
+  setTimeout(async () => {
+    const d1 = Math.floor(Math.random() * 6) + 1;
+    const d2 = Math.floor(Math.random() * 6) + 1;
+    const d3 = Math.floor(Math.random() * 6) + 1;
+
+    let poolType = "posInstant";
+    let badgeKind = "good";
+    if (p.modifiers.jinxNextRoll) {
+      p.modifiers.jinxNextRoll = false;
+      poolType = d1 % 2 === 0 ? "neutral" : "neg";
+      badgeKind = poolType === "neutral" ? "neutral" : "bad";
+    } else {
+      if (d1 === 1) { poolType = "posInstant"; badgeKind = "good"; }
+      else if (d1 === 2) { poolType = "posAuto"; badgeKind = "good"; }
+      else if (d1 === 3) { poolType = "posWheel"; badgeKind = "good"; }
+      else if (d1 === 4) { poolType = "neutral"; badgeKind = "neutral"; }
+      else if (d1 === 5) { poolType = "neg"; badgeKind = "bad"; }
+      else { poolType = "trap"; badgeKind = "trap"; }
+    }
+
+    let summary = "";
+    let title = "";
+    let desc = "";
+
+    if (poolType === "trap") {
+      const tr = pickRandomTrap();
+      p.traps_inventory.push(tr);
+      title = tr.name;
+      desc = tr.desc;
+      summary = `Подлянка в инвентаре: ${tr.name}`;
+    } else {
+      const list = FANTASY_EFFECTS[poolType];
+      const chosen = list[d2 % list.length];
+      title = chosen.name;
+      desc = chosen.desc;
+
+      if (badgeKind === "good" && p.modifiers.fumbleChance50) {
+        p.modifiers.fumbleChance50 = false;
+        if (Math.random() < 0.5) {
+          summary = `Осечка 50%! Эффект «${chosen.name}» не сработал.`;
+        }
+      }
+      if (badgeKind === "good" && p.modifiers.silenceNextPos) {
+        p.modifiers.silenceNextPos = false;
+        summary = `Печать немоты заблокировала «${chosen.name}»!`;
+      }
+
+      if (!summary) {
+        summary = chosen.apply(p, state);
+        if (poolType === "posAuto" || poolType === "posWheel" || poolType === "neg") {
+          p.active_effects.push({ id: Date.now(), kind: badgeKind, name: chosen.name, desc: chosen.desc });
+        }
+      }
+    }
+
+    p.last_dice = { d1, d2, d3, badgeKind, title, desc, summary };
+    rolling = false;
+    await persistPlayer(p);
+  }, 550);
+}
+
+async function moveToWheel() {
+  const p = getCurrentPlayer();
+  p.phase = "wheel";
+  await persistPlayer(p);
+}
+
+function getWheelItems(p) {
+  const doneIds = new Set(state.history.filter(h => h.player_id === p.id && (h.status === "completed" || h.status === "dropped")).map(h => h.game_id));
+  let pool = state.games.filter(g => !doneIds.has(g.id));
+
+  if (p.modifiers.wheelCategoryId) {
+    const allowedTags = CATEGORIES[p.modifiers.wheelCategoryId].tags;
+    const filtered = pool.filter(g => getGameCategoryId(g) === p.modifiers.wheelCategoryId || (Array.isArray(g.tags) && g.tags.some(t => allowedTags.includes(t))));
+    if (filtered.length) pool = filtered;
+  }
+  if (p.modifiers.wheelEra === "pre2012") {
+    const filtered = pool.filter(g => g.release_year < 2012);
+    if (filtered.length) pool = filtered;
+  } else if (p.modifiers.wheelEra === "post2012") {
+    const filtered = pool.filter(g => g.release_year > 2012);
+    if (filtered.length) pool = filtered;
+  }
+  if (!pool.length) pool = state.games;
+
+  const aiPct = p.modifiers.aiOraclePct || 0;
+  const regularTotalWeight = Math.max(10, pool.length);
+  const items = pool.map(g => {
+    const betPts = state.bets
+      .filter(b => b.beneficiary_player_id === p.id && b.game_id === g.id)
+      .reduce((s, b) => s + Math.min(250, b.amount), 0);
+    const bonusWeight = (betPts / 50) * 0.6;
+    return { game: g, weight: 1 + bonusWeight, betPts };
+  });
+
+  if (aiPct > 0 && p.modifiers.aiOracleGame) {
+    const aiWeight = (regularTotalWeight * aiPct) / (1 - aiPct);
+    items.push({ game: p.modifiers.aiOracleGame, weight: aiWeight, isAi: true, betPts: 0 });
+  }
+  return items;
+}
+
+function buildWheelSvg(items) {
+  const total = items.reduce((s, x) => s + x.weight, 0);
+  let deg = 0;
+  let out = "";
+  items.forEach((it, i) => {
+    const slice = (it.weight / total) * 360;
+    const a1 = ((deg - 90) * Math.PI) / 180;
+    const a2 = ((deg + slice - 90) * Math.PI) / 180;
+    const x1 = 170 + 165 * Math.cos(a1);
+    const y1 = 170 + 165 * Math.sin(a1);
+    const x2 = 170 + 165 * Math.cos(a2);
+    const y2 = 170 + 165 * Math.sin(a2);
+    const arc = slice > 180 ? 1 : 0;
+    const fill = it.isAi ? "#38bdf8" : (it.betPts > 0 ? "#f59e0b" : COLORS[i % COLORS.length]);
+    out += `<path d="M170,170 L${x1.toFixed(1)},${y1.toFixed(1)} A165,165 0 ${arc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${fill}" stroke="#0d1017" stroke-width="1" />`;
+    if (slice >= 9) {
+      const mid = ((deg + slice / 2 - 90) * Math.PI) / 180;
+      const tx = 170 + 108 * Math.cos(mid);
+      const ty = 170 + 108 * Math.sin(mid);
+      const rot = deg + slice / 2;
+      const label = it.game.title.length > 14 ? it.game.title.slice(0, 13) + "…" : it.game.title;
+      out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${label}</text>`;
+    }
+    deg += slice;
+  });
+  out += `<circle cx="170" cy="170" r="20" fill="#0d1017" stroke="#7c5cff" stroke-width="3" />`;
+  return out;
+}
+
+// 30-секундная крутка с тиканьем
+function spin30SecWheel() {
+  const p = getCurrentPlayer();
+  if (spinning) return;
+  const items = getWheelItems(p);
+  const total = items.reduce((s, x) => s + x.weight, 0);
+  let r = Math.random() * total;
+  let idx = 0;
+  let acc = 0;
+  for (let i = 0; i < items.length; i++) {
+    acc += items[i].weight;
+    if (r <= acc) { idx = i; break; }
+  }
+
+  let startDeg = 0;
+  for (let i = 0; i < idx; i++) startDeg += (items[i].weight / total) * 360;
+  const slice = (items[idx].weight / total) * 360;
+  const center = startDeg + slice / 2;
+  const targetMod = (360 - center + 360) % 360;
+  const curMod = wheelDeg % 360;
+  const delta = 360 * 14 + ((targetMod - curMod + 360) % 360);
+
+  spinning = true;
+  const durationMs = 30000;
+  const startTime = performance.now();
+  const startWheel = wheelDeg;
+  let lastTickStep = 0;
+
+  const btn = document.getElementById("spinBtn");
+  if (btn) btn.disabled = true;
+
+  function frame(now) {
+    const t = Math.min(1, (now - startTime) / durationMs);
+    // Плавное замедление под финал
+    const eased = 1 - Math.pow(1 - t, 3.2);
+    wheelDeg = startWheel + delta * eased;
+
+    const svg = document.getElementById("wheelSvg");
+    if (svg) svg.style.transform = `rotate(${wheelDeg}deg)`;
+
+    const stepNow = Math.floor(wheelDeg / 18);
+    if (stepNow !== lastTickStep) {
+      lastTickStep = stepNow;
+      playTick();
+    }
+
+    const secLeftEl = document.getElementById("wheelCountdown");
+    if (secLeftEl) secLeftEl.textContent = `${Math.max(0, Math.ceil((durationMs - (now - startTime)) / 1000))} сек.`;
+
+    if (t < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      spinning = false;
+      const chosen = items[idx].game;
+      p.active_game_id = chosen.id;
+      p.phase = "playing";
+      p.elapsed_sec = 0;
+      p.timer_running = false;
+      p.last_tick = null;
+      persistPlayer(p);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+async function placeBet(beneficiaryId, gameId, isEnemyBet, amount) {
+  const bettor = getCurrentPlayer();
+  const amt = parseInt(amount, 10);
+  if (!amt || amt <= 0) return;
+
+  const poolKey = isEnemyBet ? "enemy_roulette_pts" : "own_roulette_pts";
+  if (bettor[poolKey] < amt) return alert("Недостаточно очков рулетки в этом пуле!");
+
+  const existingBet = state.bets
+    .filter(b => b.beneficiary_player_id === beneficiaryId && b.game_id === gameId)
+    .reduce((s, b) => s + b.amount, 0);
+
+  if (existingBet + amt > 250) {
+    return alert(`Лимит вложений в одну игру — 250 очков (сейчас уже вложено ${existingBet}).`);
+  }
+
+  bettor[poolKey] -= amt;
+  await persistPlayer(bettor);
+
+  if (sb) {
+    await sb.from("roulette_bets").insert({
+      beneficiary_player_id: beneficiaryId,
+      bettor_player_id: bettor.id,
+      game_id: gameId,
+      is_enemy_bet: isEnemyBet,
+      amount: amt
+    });
+  } else {
+    state.bets.push({ beneficiary_player_id: beneficiaryId, bettor_player_id: bettor.id, game_id: gameId, is_enemy_bet: isEnemyBet, amount: amt });
+  }
+  render();
+}
+
+async function togglePlayTimer() {
+  const p = getCurrentPlayer();
+  if (p.timer_running) {
+    p.timer_running = false;
+    p.last_tick = null;
+  } else {
+    p.timer_running = true;
+    p.last_tick = Date.now();
+  }
+  await persistPlayer(p);
+}
+
+async function addSimHours(hrs) {
+  const p = getCurrentPlayer();
+  p.elapsed_sec += Math.round(hrs * 3600);
+  await persistPlayer(p);
+}
+
+function openEndModal(mode) {
+  endMode = mode;
+  const p = getCurrentPlayer();
+  const g = state.games.find(x => x.id === p.active_game_id) || p.modifiers.aiOracleGame;
+  document.getElementById("endModalTitle").textContent = mode === "completed" ? `Завершение: ${g.title}` : `Дроп игры: ${g.title}`;
+  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч`;
+  document.getElementById("endReviewLabel").textContent = mode === "completed" ? "Отзыв об игре:" : "Причина дропа / отзыв:";
+  const btn = document.getElementById("endConfirmBtn");
+  btn.className = mode === "completed" ? "good" : "danger";
+  btn.textContent = mode === "completed" ? "Засчитать прохождение" : "Подтвердить дроп";
+  document.getElementById("endModal").classList.add("open");
+}
+
+function closeEndModal() {
+  document.getElementById("endModal").classList.remove("open");
+}
+
+function calcGamePoints(p, g, actualHours) {
+  const base = Math.round(g.hltb_hours * 5);
+  const cappedHours = Math.min(actualHours, g.hltb_hours * 1.3);
+  let pace = Math.round((cappedHours - g.hltb_hours) * 2);
+  let diff = Math.round((g.difficulty - 3) * 3);
+  const age = Math.max(0, 2026 - g.release_year);
+  let retro = Math.min(8, Math.floor(age * 0.4));
+  let scale = g.hltb_hours <= 4 ? -5 : (g.hltb_hours >= 40 ? 12 : 0);
+
+  const nextStreak = p.streak + 1;
+  let streakBonus = nextStreak >= 3 ? 6 + (nextStreak - 3) * 3 : 0;
+
+  let fogMsg = "";
+  if (p.modifiers.fogDouble) {
+    const picks = [
+      { k: "diff", n: "Сложность", v: diff },
+      { k: "retro", n: "Возраст", v: retro },
+      { k: "scale", n: "Масштаб", v: scale }
+    ].filter(x => x.v > 0);
+    if (picks.length) {
+      const c = picks[Math.floor(Math.random() * picks.length)];
+      if (c.k === "diff") diff *= 2;
+      if (c.k === "retro") retro *= 2;
+      if (c.k === "scale") scale *= 2;
+      fogMsg = `Туман удачи удвоил «${c.n}»`;
+    }
+  }
+  if (p.modifiers.fogZero) {
+    const picks = [
+      { k: "diff", n: "Сложность", v: diff },
+      { k: "retro", n: "Возраст", v: retro },
+      { k: "scale", n: "Масштаб", v: scale }
+    ].filter(x => x.v > 0);
+    if (picks.length) {
+      const c = picks[Math.floor(Math.random() * picks.length)];
+      if (c.k === "diff") diff = 0;
+      if (c.k === "retro") retro = 0;
+      if (c.k === "scale") scale = 0;
+      fogMsg = `Туман забвения обнулил «${c.n}»`;
+    }
+  }
+
+  let bonusMods = diff + retro + scale + streakBonus;
+  if (p.modifiers.witherMods && bonusMods > 0) {
+    bonusMods = Math.floor(bonusMods * 0.5);
+  }
+
+  let total = base + pace + bonusMods;
+  if (p.modifiers.heavyBurden) {
+    total -= g.hltb_hours <= 10 ? 3 : (g.hltb_hours <= 20 ? 6 : 9);
+  }
+  if (p.modifiers.fastPenalty && (g.hltb_hours - actualHours) > 3) {
+    total -= Math.min(10, Math.round(total * 0.2));
+  }
+
+  total = Math.round(total * (p.modifiers.scoreMult || 1));
+
+  // Асинхронная дуэль по времени
+  const rivalsDone = state.history.filter(h => h.game_id === g.id && h.player_id !== p.id && h.status === "completed");
+  let duelDelta = 0;
+  let duelText = "";
+  if (rivalsDone.length > 0) {
+    const bestRival = rivalsDone.reduce((min, cur) => cur.actual_hours < min.actual_hours ? cur : min, rivalsDone[0]);
+    if (actualHours <= bestRival.actual_hours) {
+      duelDelta = 15;
+      duelText = `Дуэль с ${bestRival.player_id}: победа по времени (+15)`;
+    } else {
+      duelDelta = -10;
+      duelText = `Дуэль с ${bestRival.player_id}: медленнее (-10)`;
+    }
+  }
+
+  const parts = [];
+  if (p.modifiers.scoreMult !== 1) parts.push(`Множитель ×${p.modifiers.scoreMult}`);
+  if (p.modifiers.witherMods) parts.push("Увядание наград (½ бонусов)");
+  if (fogMsg) parts.push(fogMsg);
+  if (duelText) parts.push(duelText);
+
+  return {
+    base,
+    finalPoints: Math.max(1, total + duelDelta),
+    effectsSummary: parts.length ? parts.join(" • ") : "Стандартный расчёт"
+  };
+}
+
+async function confirmEndGame() {
+  const p = getCurrentPlayer();
+  const g = state.games.find(x => x.id === p.active_game_id) || p.modifiers.aiOracleGame;
+  const rating = parseFloat(document.getElementById("endRating").value) || null;
+  const review = document.getElementById("endReview").value.trim();
+  const actualHours = Math.max(0.1, +(p.elapsed_sec / 3600).toFixed(2));
+
+  let delta = 0;
+  let basePts = Math.round(g.hltb_hours * 5);
+  let summary = "";
+
+  if (endMode === "completed") {
+    const res = calcGamePoints(p, g, actualHours);
+    basePts = res.base;
+    delta = res.finalPoints;
+    summary = res.effectsSummary;
+    p.points += delta;
+    p.streak += 1;
+
+    if (p.modifiers.vampireFrom) {
+      delta -= 6;
+      p.points -= 6;
+      const donor = state.players.find(x => x.id === p.modifiers.vampireFrom);
+      if (donor) {
+        donor.points += 3;
+        await persistPlayer(donor);
+      }
+      summary += " • Вампирская подать (-6)";
+    }
+  } else {
+    delta = -Math.round(basePts * (p.modifiers.dropPct ?? 0.5));
+    p.points += delta;
+    p.streak = 0;
+    summary = `Дроп (${Math.round((p.modifiers.dropPct ?? 0.5) * 100)}% от базы)`;
+  }
+
+  // Награда 1000 очков рулетки (500 себе / 500 врагу)
+  p.own_roulette_pts += 500;
+  p.enemy_roulette_pts += 500;
+  p.rolls += 1;
+
+  const entry = {
+    player_id: p.id,
+    game_id: g.id > 0 ? g.id : null,
+    title: g.title,
+    cover_url: g.cover_url || "",
+    status: endMode,
+    actual_hours: actualHours,
+    hltb_hours: g.hltb_hours,
+    user_rating: rating,
+    review,
+    points_delta: delta,
+    base_points: basePts,
+    effects_summary: summary,
+    created_at: new Date().toISOString()
+  };
+
+  if (sb) {
+    await sb.from("game_history").insert(entry);
+  } else {
+    state.history.unshift(entry);
+  }
+
+  p.active_game_id = null;
+  p.phase = "dice";
+  p.elapsed_sec = 0;
+  p.timer_running = false;
+  p.last_tick = null;
+  p.modifiers = defaultMods();
+  p.active_effects = [];
+
+  closeEndModal();
+  await persistPlayer(p);
+  if (sb) await reloadAll();
+}
+
+async function useTrapBtn(uid) {
+  const p = getCurrentPlayer();
+  const idx = p.traps_inventory.findIndex(t => t.uid === uid);
+  if (idx === -1) return;
+  const trap = p.traps_inventory[idx];
+  const enemy = state.players.find(x => x.id !== p.id);
+  if (!enemy) return;
+
+  const msg = applyTrapToPlayer(trap, enemy, p, state);
+  p.traps_inventory.splice(idx, 1);
+  alert(msg);
+  await persistPlayer(p);
+  await persistPlayer(enemy);
+}
+
+async function addGameForm(e) {
+  e.preventDefault();
+  const title = document.getElementById("gTitle").value.trim();
+  const catId = parseInt(document.getElementById("gCat").value, 10);
+  const hltb = parseFloat(document.getElementById("gHltb").value) || 10;
+  const year = parseInt(document.getElementById("gYear").value, 10) || 2020;
+  const diff = parseInt(document.getElementById("gDiff").value, 10) || 3;
+  const cover = document.getElementById("gCover").value.trim();
+  if (!title) return;
+
+  const newGame = {
+    title,
+    genre: CATEGORIES[catId].tags[0],
+    tags: CATEGORIES[catId].tags,
+    hltb_hours: hltb,
+    rating: null,
+    difficulty: diff,
+    release_year: year,
+    cover_url: cover
+  };
+
+  if (sb) {
+    await sb.from("games").insert(newGame);
+    await reloadAll();
+  } else {
+    state.games.unshift({ id: Date.now(), ...newGame });
+    render();
+  }
+  e.target.reset();
+}
+
+async function addNewPlayer() {
+  const nick = prompt("Ник нового участника:");
+  if (!nick || !nick.trim()) return;
+  const id = nick.trim().toLowerCase().replace(/[^a-z0-9а-яё_-]/gi, "_");
+  const pl = ensurePlayerShape({ id, name: nick.trim(), points: 0, rolls: 3 });
+  state.activePlayerId = pl.id;
+  await persistPlayer(pl);
+}
+
+function setTab(t) {
+  state.tab = t;
+  render();
+}
+
+function selectPlayer(id) {
+  state.activePlayerId = id;
+  state.tab = "profile";
+  render();
+}
+
+function render() {
+  document.getElementById("poolCount").textContent = state.games.length;
+  ["board", "profile", "pool"].forEach(t => {
+    document.getElementById(`btn-${t}`).classList.toggle("active", state.tab === t);
+    document.getElementById(`tab-${t}`).style.display = state.tab === t ? "block" : "none";
+  });
+
+  document.getElementById("playerButtons").innerHTML =
+    state.players.map(pl => `
+      <button class="${pl.id === state.activePlayerId ? 'active' : ''}" onclick="selectPlayer('${pl.id}')">
+        ${pl.name} (${pl.points})
+      </button>
+    `).join("") + `<button onclick="addNewPlayer()" title="Добавить игрока">+</button>`;
+
+  if (state.tab === "board") renderBoard();
+  if (state.tab === "profile") renderProfile();
+  if (state.tab === "pool") renderPool();
+}
+
+function renderBoard() {
+  const sorted = [...state.players].sort((a, b) => b.points - a.points);
+  const completedAll = state.history.filter(h => h.status === "completed");
+
+  const longest = completedAll.length ? [...completedAll].sort((a, b) => b.actual_hours - a.actual_hours)[0] : null;
+  const fastest = completedAll.length ? [...completedAll].sort((a, b) => a.actual_hours - b.actual_hours)[0] : null;
+  const topPts = completedAll.length ? [...completedAll].sort((a, b) => b.points_delta - a.points_delta)[0] : null;
+
+  const yearsSorted = [...state.games].filter(g => g.release_year).sort((a, b) => a.release_year - b.release_year);
+  const oldest = yearsSorted[0];
+  const newest = yearsSorted[yearsSorted.length - 1];
+
+  const feedItems = state.history.filter(h => h.status === "completed" || h.status === "dropped");
+
+  document.getElementById("tab-board").innerHTML = `
+    <div class="board-layout">
+      <div>
+        <div class="card">
+          <h3>📊 Рекорды и факты</h3>
+          <div class="rec-item"><b>Самое долгое:</b><br>${longest ? `${longest.title} (${longest.actual_hours}ч — ${longest.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Самое быстрое:</b><br>${fastest ? `${fastest.title} (${fastest.actual_hours}ч — ${fastest.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Рекорд очков за игру:</b><br>${topPts ? `${topPts.title} (+${topPts.points_delta} — ${topPts.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Самая старая в пуле:</b><br>${oldest ? `${oldest.title} (${oldest.release_year})` : "—"}</div>
+          <div class="rec-item"><b>Самая новая в пуле:</b><br>${newest ? `${newest.title} (${newest.release_year})` : "—"}</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>🏆 Таблица игроков</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Игрок</th>
+                <th>Очки</th>
+                <th>Время в игре</th>
+                <th>Пройдено</th>
+                <th>КПД (очк./ч)</th>
+                <th>Дропы</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sorted.map(pl => {
+                const ph = state.history.filter(h => h.player_id === pl.id);
+                const done = ph.filter(h => h.status === "completed").length;
+                const drops = ph.filter(h => h.status === "dropped").length;
+                const histSec = ph.reduce((s, h) => s + (h.actual_hours || 0) * 3600, 0);
+                const totalSec = histSec + (pl.elapsed_sec || 0);
+                const totalHrs = totalSec / 3600;
+                const kpd = totalHrs > 0.1 ? (pl.points / totalHrs).toFixed(1) : "0.0";
+                return `
+                  <tr>
+                    <td><a href="#" onclick="selectPlayer('${pl.id}'); return false;"><b>${pl.name}</b></a></td>
+                    <td><b>${pl.points}</b></td>
+                    <td>${fmtSec(Math.round(totalSec))}</td>
+                    <td>${done}</td>
+                    <td><b>${kpd}</b></td>
+                    <td>${drops}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>📜 Лента завершений и дропов</h2>
+          ${feedItems.length === 0 ? '<p class="muted">Пока никто не прошёл и не дропнул игру.</p>' : feedItems.map(h => `
+            <div class="item-row" style="align-items:flex-start;">
+              <div style="display:flex; gap:10px; align-items:flex-start;">
+                ${h.cover_url ? `<img class="game-thumb" src="${h.cover_url}" alt="" />` : ""}
+                <div>
+                  <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
+                  <b style="margin-left:6px;">${h.player_id}</b> — <b>${h.title}</b>
+                  <div class="muted" style="margin-top:4px;">
+                    Время: ${h.actual_hours}ч (HLTB ${h.hltb_hours}ч)
+                    ${h.user_rating ? ` • Оценка: <b>${h.user_rating}/10</b>` : ""}
+                  </div>
+                  ${h.review ? `<div style="margin-top:5px; font-size:13px;">«${h.review}»</div>` : ""}
+                </div>
+              </div>
+              <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'};">
+                ${h.points_delta >= 0 ? '+' : ''}${h.points_delta}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderProfile() {
+  const p = getCurrentPlayer();
+  if (!p) return;
+  const activeGame = p.active_game_id ? (state.games.find(g => g.id === p.active_game_id) || p.modifiers.aiOracleGame) : null;
+  const myHistory = state.history.filter(h => h.player_id === p.id);
+
+  let stageHtml = "";
+  if (p.phase === "dice") {
+    const ld = p.last_dice;
+    stageHtml = `
+      <div class="card">
+        <h2>🎲 Бросок костей <span class="badge special">Бросков: ${p.rolls}</span></h2>
+        <div class="dice-row">
+          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d1 : '?'}</div><div class="muted" style="font-size:11px; margin-top:4px;">Куб 1</div></div>
+          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d2 : '?'}</div><div class="muted" style="font-size:11px; margin-top:4px;">Куб 2</div></div>
+          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d3 : '?'}</div><div class="muted" style="font-size:11px; margin-top:4px;">Куб 3</div></div>
+        </div>
+        ${ld ? `
+          <div class="item-row" style="margin-bottom:12px;">
+            <div>
+              <span class="badge ${ld.badgeKind}">${ld.title}</span>
+              <div class="muted" style="margin-top:4px;">${ld.desc}</div>
+              <div style="margin-top:4px; font-size:13px;"><b>Результат:</b> ${ld.summary}</div>
+            </div>
+          </div>
+        ` : ""}
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="primary" onclick="rollDiceAction()" ${p.rolls <= 0 || rolling ? 'disabled' : ''}>Бросить кости (${p.rolls})</button>
+          <button class="good" onclick="moveToWheel()">Перейти к рулетке ➔</button>
+        </div>
+      </div>
+    `;
+  } else if (p.phase === "wheel") {
+    const items = getWheelItems(p);
+    const enemy = state.players.find(x => x.id !== p.id);
+    stageHtml = `
+      <div class="card">
+        <h2>🎡 Рулетка (30 сек.) <span id="wheelCountdown" class="badge special">30 сек.</span></h2>
+        <div class="wheel-wrap">
+          <div class="pointer"></div>
+          <div class="wheel-circle">
+            <svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg>
+          </div>
+          <button id="spinBtn" class="primary" style="margin-top:14px; padding:10px 22px;" onclick="spin30SecWheel()" ${spinning ? 'disabled' : ''}>
+            ${spinning ? 'Крутится...' : 'Запустить 30-сек. крутку'}
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🎯 Ставки очков рулетки (макс. 250 на игру)</h3>
+        <div class="muted" style="margin-bottom:10px;">
+          Свои очки: <b>${p.own_roulette_pts}</b> • На соперника: <b>${p.enemy_roulette_pts}</b>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 90px auto; gap:8px; margin-bottom:8px;">
+          <select id="betOwnGame">
+            ${state.games.map(g => `<option value="${g.id}">${g.title}</option>`).join("")}
+          </select>
+          <input id="betOwnAmt" type="number" min="10" max="250" step="10" value="50" />
+          <button class="good" onclick="placeBet('${p.id}', parseInt(document.getElementById('betOwnGame').value,10), false, document.getElementById('betOwnAmt').value)">Себе</button>
+        </div>
+        ${enemy ? `
+          <div style="display:grid; grid-template-columns: 1fr 90px auto; gap:8px;">
+            <select id="betEnemyGame">
+              ${state.games.map(g => `<option value="${g.id}">${g.title}</option>`).join("")}
+            </select>
+            <input id="betEnemyAmt" type="number" min="10" max="250" step="10" value="50" />
+            <button class="danger" onclick="placeBet('${enemy.id}', parseInt(document.getElementById('betEnemyGame').value,10), true, document.getElementById('betEnemyAmt').value)">Для ${enemy.name}</button>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  } else if (p.phase === "playing" && activeGame) {
+    stageHtml = `
+      <div class="card">
+        <h2>🎮 Текущая игра</h2>
+        <div style="display:flex; gap:12px; align-items:flex-start;">
+          ${activeGame.cover_url ? `<img class="game-thumb" src="${activeGame.cover_url}" alt="" />` : ""}
+          <div>
+            <div style="font-size:20px; font-weight:800;">
+              <a href="https://howlongtobeat.com/?q=${encodeURIComponent(activeGame.title)}" target="_blank">${activeGame.title} ↗</a>
+            </div>
+            <div class="muted" style="margin-top:4px;">HLTB: <b>${activeGame.hltb_hours}ч</b> • Год: <b>${activeGame.release_year}</b> • Сложность: <b>${activeGame.difficulty}/5</b></div>
+          </div>
+        </div>
+
+        <div class="timer" id="liveClock">${fmtSec(p.elapsed_sec)}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <button class="${p.timer_running ? 'danger' : 'good'}" onclick="togglePlayTimer()">${p.timer_running ? 'Пауза' : 'Старт'}</button>
+          <button onclick="addSimHours(1)">+1ч (тест)</button>
+          <button onclick="addSimHours(5)">+5ч (тест)</button>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="good" onclick="openEndModal('completed')">Пройдено</button>
+          <button class="danger" id="dropBtn" onclick="openEndModal('dropped')" ${p.modifiers.noDrop || p.elapsed_sec < 1800 ? 'disabled' : ''}>Дропнуть</button>
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById("tab-profile").innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="muted">Игрок</div><div class="num">${p.name}</div></div>
+      <div class="kpi"><div class="muted">Очки</div><div class="num">${p.points}</div></div>
+      <div class="kpi"><div class="muted">Стрик</div><div class="num">${p.streak}</div></div>
+      <div class="kpi"><div class="muted">Свои очки рул.</div><div class="num">${p.own_roulette_pts}</div></div>
+      <div class="kpi"><div class="muted">На врага рул.</div><div class="num">${p.enemy_roulette_pts}</div></div>
+    </div>
+
+    <div class="profile-layout">
+      <div>${stageHtml}</div>
+      <div>
+        <div class="card">
+          <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
+          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `
+            <div class="item-row">
+              <div><b>${e.name}</b><div class="muted">${e.desc}</div></div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="card">
+          <h3>😈 Подлянки в инвентаре (${p.traps_inventory.length})</h3>
+          ${p.traps_inventory.length === 0 ? '<p class="muted">Подлянок пока нет.</p>' : p.traps_inventory.map(t => `
+            <div class="item-row">
+              <div><b>${t.name}</b><div class="muted">${t.desc}</div></div>
+              <button class="danger" onclick="useTrapBtn('${t.uid}')">Кинуть</button>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📁 История (${myHistory.length})</h3>
+      ${myHistory.length === 0 ? '<p class="muted">Записей пока нет.</p>' : myHistory.map(h => `
+        <div class="item-row">
+          <div>
+            <b>${h.title}</b> <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
+            <div class="muted" style="margin-top:3px;">База: ${h.base_points} • ${h.effects_summary || "—"}</div>
+            ${h.review ? `<div style="margin-top:4px; font-size:13px;">«${h.review}»</div>` : ""}
+          </div>
+          <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'};">
+            ${h.points_delta >= 0 ? '+' : ''}${h.points_delta}
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderPool() {
+  document.getElementById("tab-pool").innerHTML = `
+    <div class="card">
+      <h2>➕ Добавить игру</h2>
+      <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+        <input id="gTitle" placeholder="Название" required />
+        <select id="gCat">
+          ${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}">${id}: ${c.name}</option>`).join("")}
+        </select>
+        <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" required />
+        <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" required />
+        <input id="gDiff" type="number" min="1" max="5" placeholder="Сложность (1-5)" required />
+        <input id="gCover" placeholder="Ссылка на обложку (необяз.)" />
+        <button type="submit" class="primary">Добавить</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>📚 Пул игр (${state.games.length})</h2>
+      <table>
+        <thead>
+          <tr><th>Игра</th><th>Категория (1–7)</th><th>Год</th><th>HLTB</th><th>Сложность</th></tr>
+        </thead>
+        <tbody>
+          ${state.games.map(g => {
+            const cid = getGameCategoryId(g);
+            return `
+              <tr>
+                <td><a href="https://howlongtobeat.com/?q=${encodeURIComponent(g.title)}" target="_blank">${g.title} ↗</a></td>
+                <td>#${cid} ${CATEGORIES[cid].name}</td>
+                <td>${g.release_year}</td>
+                <td>${g.hltb_hours}ч</td>
+                <td>${g.difficulty}/5</td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+initApp();
+</script>
+</body>
+</html>
