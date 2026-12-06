@@ -117,7 +117,7 @@
     .rec-item:last-child { border-bottom: none; }
 
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
     th { color: var(--muted); font-weight: 600; }
 
     input, select, textarea {
@@ -134,7 +134,7 @@
       padding: 20px; max-width: 460px; width: 100%;
     }
     .game-thumb {
-      width: 56px; height: 74px; object-fit: cover; border-radius: 6px;
+      width: 64px; height: 36px; object-fit: cover; border-radius: 6px;
       background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
     }
   </style>
@@ -287,7 +287,6 @@ function getGameCategoryId(game) {
   return 7;
 }
 
-// Определение серии и порядка игры внутри серии
 function getSeriesInfo(game) {
   if (game.series_key) {
     return {
@@ -753,10 +752,6 @@ async function moveToWheel() {
   await persistPlayer(p);
 }
 
-// Формируем пул колеса с учётом серий:
-// 1. Дроп и прохождение двигают серию вперёд для конкретного игрока.
-// 2. Из каждой серии берётся только первая не закрытая игра.
-// 3. Применяются фильтры категории/эпохи от кубиков (с безопасным откатом, если выборка пуста).
 function getWheelItems(p) {
   const closedIds = new Set(
     state.history
@@ -906,7 +901,7 @@ function openEndModal(mode) {
   if (!p) return;
   const g = state.games.find(x => x.id === p.active_game_id) || p.modifiers.aiOracleGame;
   document.getElementById("endModalTitle").textContent = mode === "completed" ? `Завершение: ${g.title}` : `Дроп игры: ${g.title}`;
-  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Год: ${g.release_year || "—"}`;
+  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Год: ${g.release_year || "—"} • Сложность: ${g.difficulty || "—"}/10`;
   document.getElementById("endModal").classList.add("open");
 }
 
@@ -982,10 +977,20 @@ async function addGameForm(e) {
   const catId = parseInt(document.getElementById("gCat").value, 10);
   const hltb = parseFloat(document.getElementById("gHltb").value) || 10;
   const year = parseInt(document.getElementById("gYear").value, 10) || 2020;
-  const diff = parseInt(document.getElementById("gDiff").value, 10) || 3;
+  const diff = parseInt(document.getElementById("gDiff").value, 10) || 5;
+  const ratingVal = parseFloat(document.getElementById("gRating").value);
   const cover = document.getElementById("gCover").value.trim();
   if (!title || !sb) return;
-  await sb.from("games").insert({ title, genre: CATEGORIES[catId].tags[0], tags: CATEGORIES[catId].tags, hltb_hours: hltb, rating: null, difficulty: diff, release_year: year, cover_url: cover });
+  await sb.from("games").insert({
+    title,
+    genre: CATEGORIES[catId].tags[0],
+    tags: CATEGORIES[catId].tags,
+    hltb_hours: hltb,
+    rating: Number.isFinite(ratingVal) ? ratingVal : null,
+    difficulty: Math.max(1, Math.min(10, diff)),
+    release_year: year,
+    cover_url: cover
+  });
   e.target.reset();
   await reloadAll();
 }
@@ -1148,6 +1153,15 @@ function renderProfile() {
     stageHtml = `
       <div class="card">
         <h2>🎮 Текущая игра: ${activeGame.title}</h2>
+        <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">
+          ${activeGame.cover_url ? `<img src="${activeGame.cover_url}" alt="${activeGame.title}" class="game-thumb" />` : ""}
+          <div class="muted">
+            HLTB: <b>${activeGame.hltb_hours || "—"}ч</b> •
+            Сложность: <b>${activeGame.difficulty || "—"}/10</b> •
+            Оценка: <b>${activeGame.rating != null ? activeGame.rating : "—"}</b> •
+            Год: <b>${activeGame.release_year || "—"}</b>
+          </div>
+        </div>
         <div class="timer" id="liveClock">${fmtSec(p.elapsed_sec)}</div>
         <div style="display:flex; gap:8px; margin-bottom:12px;">
           <button class="${p.timer_running ? 'danger' : 'good'}" onclick="togglePlayTimer()">${p.timer_running ? 'Пауза' : 'Старт'}</button>
@@ -1202,22 +1216,46 @@ function renderPool() {
   document.getElementById("tab-pool").innerHTML = `
     <div class="card">
       <h2>➕ Добавить игру</h2>
-      <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+      <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
         <input id="gTitle" placeholder="Название" required />
         <select id="gCat">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}">${id}: ${c.name}</option>`).join("")}</select>
         <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" required />
         <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" required />
-        <input id="gDiff" type="number" min="1" max="5" placeholder="Сложность (1-5)" required />
-        <input id="gCover" placeholder="Обложка (необяз.)" />
+        <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" required />
+        <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" />
+        <input id="gCover" placeholder="Обложка URL (необяз.)" />
         <button type="submit" class="primary">Добавить</button>
       </form>
     </div>
     <div class="card">
       <h2>📚 Пул игр (${state.games.length})</h2>
-      <table><thead><tr><th>Игра</th><th>Категория</th><th>Год</th><th>HLTB</th><th>Сложность</th></tr></thead><tbody>${state.games.map(g => {
-        const cid = getGameCategoryId(g);
-        return `<tr><td>${g.title}</td><td>#${cid} ${CATEGORIES[cid].name}</td><td>${g.release_year}</td><td>${g.hltb_hours}ч</td><td>${g.difficulty}/5</td></tr>`;
-      }).join("")}</tbody></table>
+      <table>
+        <thead>
+          <tr>
+            <th>Обложка</th>
+            <th>Игра</th>
+            <th>Категория</th>
+            <th>Год</th>
+            <th>HLTB</th>
+            <th>Сложность</th>
+            <th>Оценка</th>
+          </tr>
+        </thead>
+        <tbody>${state.games.map(g => {
+          const cid = getGameCategoryId(g);
+          return `
+            <tr>
+              <td>${g.cover_url ? `<img src="${g.cover_url}" alt="${g.title}" class="game-thumb" />` : '<span class="muted">—</span>'}</td>
+              <td><b>${g.title}</b></td>
+              <td>#${cid} ${CATEGORIES[cid].name}</td>
+              <td>${g.release_year || "—"}</td>
+              <td>${g.hltb_hours ? `${g.hltb_hours}ч` : "—"}</td>
+              <td><b>${g.difficulty ?? "—"}/10</b></td>
+              <td>${g.rating != null ? g.rating : "—"}</td>
+            </tr>
+          `;
+        }).join("")}</tbody>
+      </table>
     </div>
   `;
 }
