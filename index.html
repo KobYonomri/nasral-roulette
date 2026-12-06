@@ -137,6 +137,28 @@
       width: 64px; height: 36px; object-fit: cover; border-radius: 6px;
       background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
     }
+
+    /* Живой автокомплит как в Steam */
+    .search-ac-wrap { position: relative; grid-column: span 2; }
+    @media (max-width: 640px) { .search-ac-wrap { grid-column: span 1; } }
+    .ac-dropdown {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 50;
+      background: #181e2c; border: 1px solid var(--accent); border-radius: 10px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.65); max-height: 290px; overflow-y: auto;
+      display: none;
+    }
+    .ac-dropdown.open { display: block; }
+    .ac-item {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      border-bottom: 1px solid var(--border); cursor: pointer; transition: 0.12s;
+    }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover { background: #252e42; }
+    .ac-item img {
+      width: 72px; height: 34px; object-fit: cover; border-radius: 4px;
+      background: #0d1017; flex-shrink: 0;
+    }
+    .ac-status { padding: 9px 12px; font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -250,6 +272,8 @@ let wheelDeg = 0;
 let spinning = false;
 let rolling = false;
 let audioCtx = null;
+let acTimer = null;
+let acResults = [];
 
 function showErr(msg) {
   const el = document.getElementById("errBanner");
@@ -797,7 +821,7 @@ function getWheelItems(p) {
     const betPts = state.bets
       .filter(b => b.beneficiary_player_id === p.id && b.game_id === g.id)
       .reduce((s, b) => s + Math.min(250, b.amount), 0);
-    return { game: g, weight: 1 + (betPts / 50) * 0.6, betPts };
+    return { game: g, weight: 1 + (betPts / 50) * 0.75, betPts };
   });
 
   if (aiPct > 0 && p.modifiers.aiOracleGame) {
@@ -819,7 +843,7 @@ function buildWheelSvg(items) {
     const arc = slice > 180 ? 1 : 0;
     const fill = it.isAi ? "#38bdf8" : (it.betPts > 0 ? "#f59e0b" : COLORS[i % COLORS.length]);
     out += `<path d="M170,170 L${x1.toFixed(1)},${y1.toFixed(1)} A165,165 0 ${arc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${fill}" stroke="#0d1017" stroke-width="1" />`;
-    if (slice >= 9) {
+    if (slice >= 8) {
       const mid = ((deg + slice / 2 - 90) * Math.PI) / 180;
       const tx = 170 + 108 * Math.cos(mid), ty = 170 + 108 * Math.sin(mid);
       const rot = deg + slice / 2;
@@ -830,6 +854,54 @@ function buildWheelSvg(items) {
   });
   out += `<circle cx="170" cy="170" r="20" fill="#0d1017" stroke="#7c5cff" stroke-width="3" />`;
   return out;
+}
+
+// Ставки очков на вес игры в рулетке
+async function placeRouletteBet() {
+  const me = getMyPlayer();
+  if (!me || !sb) return;
+  const targetId = document.getElementById("betTargetPlayer")?.value;
+  const gameId = parseInt(document.getElementById("betGameId")?.value, 10);
+  const amount = parseInt(document.getElementById("betAmount")?.value, 10);
+
+  if (!targetId || !gameId || !amount || amount < 50) {
+    showErr("Укажите игру и сумму ставки (минимум 50 очков).");
+    return;
+  }
+
+  const isSelf = targetId === me.id;
+  const available = isSelf ? me.own_roulette_pts : me.enemy_roulette_pts;
+  if (amount > available) {
+    showErr("Недостаточно очков рулетки для этой ставки.");
+    return;
+  }
+
+  const existingForGame = state.bets
+    .filter(b => b.beneficiary_player_id === targetId && b.game_id === gameId)
+    .reduce((s, b) => s + b.amount, 0);
+
+  if (existingForGame + amount > 250) {
+    showErr(`Максимум 250 очков на одну игру (сейчас уже вложено ${existingForGame}).`);
+    return;
+  }
+
+  showErr("");
+  const { error: betErr } = await sb.from("roulette_bets").insert({
+    bettor_player_id: me.id,
+    beneficiary_player_id: targetId,
+    game_id: gameId,
+    amount
+  });
+  if (betErr) {
+    showErr("Не удалось поставить очки: " + betErr.message);
+    return;
+  }
+
+  if (isSelf) me.own_roulette_pts -= amount;
+  else me.enemy_roulette_pts -= amount;
+
+  await persistPlayer(me);
+  await reloadAll();
 }
 
 function spin30SecWheel() {
@@ -874,6 +946,10 @@ function spin30SecWheel() {
       p.elapsed_sec = 0;
       p.timer_running = false;
       p.last_tick = null;
+      // Сжигаем отыгравшие ставки на этого игрока после крутки
+      if (sb) {
+        sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
+      }
       persistPlayer(p);
     }
   }
@@ -968,6 +1044,109 @@ async function confirmEndGame() {
   closeEndModal();
   await persistPlayer(p);
   await reloadAll();
+}
+
+// ==========================================
+// ЖИВОЙ АВТОКОМПЛИТ КАК В STEAM
+// ==========================================
+async function fetchJsonWithCorsFallback(targetUrl) {
+  const proxies = [
+    url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+    url => `https://corsproxy.io/?${encodeURIComponent(url)}`
+  ];
+  for (const makeProxy of proxies) {
+    try {
+      const res = await fetch(makeProxy(targetUrl));
+      if (!res.ok) continue;
+      return await res.json();
+    } catch {}
+  }
+  return null;
+}
+
+function handleGameTitleInput(val) {
+  clearTimeout(acTimer);
+  const box = document.getElementById("steamAcDropdown");
+  if (!box) return;
+  const q = val.trim();
+  if (q.length < 3) {
+    box.classList.remove("open");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.add("open");
+  box.innerHTML = `<div class="ac-status">Поиск в Steam...</div>`;
+
+  acTimer = setTimeout(async () => {
+    const steamUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&l=english&cc=US`;
+    const data = await fetchJsonWithCorsFallback(steamUrl);
+    const items = Array.isArray(data?.items) ? data.items.slice(0, 6) : [];
+    acResults = items;
+
+    if (!items.length) {
+      box.innerHTML = `<div class="ac-status">Ничего не найдено в Steam — можно заполнить поля вручную.</div>`;
+      return;
+    }
+
+    box.innerHTML = items.map((it, idx) => {
+      const thumb = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${it.id}/header.jpg`;
+      return `
+        <div class="ac-item" onmousedown="selectSteamAutocomplete(${idx})">
+          <img src="${thumb}" alt="" onerror="this.src='${it.tiny_image || ""}'" />
+          <div style="min-width:0;">
+            <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${it.name}</div>
+            <div class="muted" style="font-size:11px;">Steam AppID: ${it.id}${it.metascore ? ` • Metacritic: ${it.metascore}` : ""}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }, 360);
+}
+
+function mapGenresToCategory(genres = []) {
+  const txt = genres.map(g => String(g.description || g).toLowerCase()).join(" ");
+  if (/rpg|role-playing/.test(txt)) return 2;
+  if (/strategy|tactical|simulation/.test(txt)) return 4;
+  if (/racing|driving/.test(txt)) return 5;
+  if (/horror|survival/.test(txt)) return 6;
+  if (/puzzle|platform/.test(txt)) return 3;
+  if (/shooter|fighting|action/.test(txt)) return 1;
+  return 7;
+}
+
+async function selectSteamAutocomplete(idx) {
+  const item = acResults[idx];
+  const box = document.getElementById("steamAcDropdown");
+  if (box) box.classList.remove("open");
+  if (!item) return;
+
+  const titleEl = document.getElementById("gTitle");
+  const coverEl = document.getElementById("gCover");
+  const ratingEl = document.getElementById("gRating");
+  const yearEl = document.getElementById("gYear");
+  const catEl = document.getElementById("gCat");
+  const diffEl = document.getElementById("gDiff");
+
+  if (titleEl) titleEl.value = item.name;
+  if (coverEl) coverEl.value = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`;
+  if (ratingEl && item.metascore) ratingEl.value = +(parseInt(item.metascore, 10) / 10).toFixed(1);
+
+  // Догружаем год выхода, теги и Metacritic из appdetails
+  const detailsUrl = `https://store.steampowered.com/api/appdetails?appids=${item.id}&l=english`;
+  const detailsJson = await fetchJsonWithCorsFallback(detailsUrl);
+  const d = detailsJson?.[item.id]?.data;
+  if (d) {
+    const ym = d.release_date?.date?.match(/\b(19\d{2}|20\d{2})\b/);
+    if (ym && yearEl) yearEl.value = ym[1];
+    if (d.metacritic?.score && ratingEl) ratingEl.value = +(d.metacritic.score / 10).toFixed(1);
+    if (Array.isArray(d.genres) && catEl) {
+      const catId = mapGenresToCategory(d.genres);
+      catEl.value = String(catId);
+      if (diffEl && !diffEl.value) {
+        diffEl.value = catId === 2 || catId === 4 ? "6" : (catId === 6 ? "6" : "5");
+      }
+    }
+  }
 }
 
 async function addGameForm(e) {
@@ -1139,6 +1318,7 @@ function renderProfile() {
     `;
   } else if (p.phase === "wheel") {
     const items = getWheelItems(p);
+    const activeBets = state.bets.filter(b => b.beneficiary_player_id === p.id);
     stageHtml = `
       <div class="card">
         <h2>🎡 Рулетка (30 сек.) <span id="wheelCountdown" class="badge special">30 сек.</span></h2>
@@ -1146,6 +1326,37 @@ function renderProfile() {
           <div class="pointer"></div>
           <div class="wheel-circle"><svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg></div>
           <button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spin30SecWheel()" ${spinning ? 'disabled' : ''}>${spinning ? 'Крутится...' : 'Запустить 30-сек. крутку'}</button>
+        </div>
+
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+          <h3>⚖️ Усилить вес игры в рулетке</h3>
+          <p class="muted" style="margin-bottom:10px;">
+            Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру)
+          </p>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
+            <select id="betTargetPlayer">
+              <option value="${p.id}">На себя (${p.name})</option>
+              ${rivals.map(r => `<option value="${r.id}">На врага (${r.name})</option>`).join("")}
+            </select>
+            <select id="betGameId">
+              ${state.games.map(g => `<option value="${g.id}">${g.title}</option>`).join("")}
+            </select>
+            <select id="betAmount">
+              <option value="50">+50 очков</option>
+              <option value="100">+100 очков</option>
+              <option value="150">+150 очков</option>
+              <option value="250">+250 очков (макс)</option>
+            </select>
+            <button class="primary" onclick="placeRouletteBet()" ${spinning ? 'disabled' : ''}>Поставить</button>
+          </div>
+          ${activeBets.length ? `
+            <div style="margin-top:10px;">
+              ${activeBets.map(b => {
+                const bg = state.games.find(x => x.id === b.game_id);
+                return `<div class="muted" style="font-size:12px;">• <b>${bg ? bg.title : "Игра #" + b.game_id}</b>: +${b.amount} очк. веса</div>`;
+              }).join("")}
+            </div>
+          ` : ""}
         </div>
       </div>
     `;
@@ -1215,15 +1426,21 @@ function renderProfile() {
 function renderPool() {
   document.getElementById("tab-pool").innerHTML = `
     <div class="card">
-      <h2>➕ Добавить игру</h2>
+      <h2>➕ Добавить игру (с автопоиском Steam)</h2>
       <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
-        <input id="gTitle" placeholder="Название" required />
+        <div class="search-ac-wrap">
+          <input id="gTitle" placeholder="Начни вводить название игры..." autocomplete="off"
+                 oninput="handleGameTitleInput(this.value)"
+                 onblur="setTimeout(() => { const b = document.getElementById('steamAcDropdown'); if (b) b.classList.remove('open'); }, 180)"
+                 required />
+          <div id="steamAcDropdown" class="ac-dropdown"></div>
+        </div>
         <select id="gCat">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}">${id}: ${c.name}</option>`).join("")}</select>
         <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" required />
         <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" required />
         <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" required />
         <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" />
-        <input id="gCover" placeholder="Обложка URL (необяз.)" />
+        <input id="gCover" placeholder="Обложка URL (авто из Steam)" />
         <button type="submit" class="primary">Добавить</button>
       </form>
     </div>
