@@ -241,8 +241,7 @@ let state = {
   players: [],
   games: [],
   history: [],
-  bets: [],
-  lastError: ""
+  bets: []
 };
 
 let authMode = "login";
@@ -253,7 +252,6 @@ let rolling = false;
 let audioCtx = null;
 
 function showErr(msg) {
-  state.lastError = msg || "";
   const el = document.getElementById("errBanner");
   if (!el) return;
   if (msg) {
@@ -310,7 +308,10 @@ function defaultMods() {
     wheelCategoryId: null,
     wheelEra: null,
     aiOraclePct: 0,
-    aiOracleGame: null
+    aiOracleGame: null,
+    vampireFrom: null,
+    witherMods: false,
+    silenceNextPos: false
   };
 }
 
@@ -413,15 +414,11 @@ async function reloadAll() {
     const [pRes, gRes, hRes, bRes] = await Promise.all([
       sb.from("players").select("*").order("points", { ascending: false }),
       sb.from("games").select("*").order("id", { ascending: true }),
-      sb.from("game_history").select("*").order("created_at", { ascending: false }).limit(60),
+      sb.from("game_history").select("*").order("created_at", { ascending: false }).limit(80),
       sb.from("roulette_bets").select("*")
     ]);
     const firstErr = pRes.error || gRes.error || hRes.error || bRes.error;
-    if (firstErr) {
-      showErr(firstErr.message);
-    } else {
-      showErr("");
-    }
+    showErr(firstErr ? firstErr.message : "");
     if (pRes.data) state.players = pRes.data.map(ensurePlayerShape);
     if (gRes.data) state.games = gRes.data;
     if (hRes.data) state.history = hRes.data;
@@ -453,10 +450,7 @@ function switchAuthMode(mode) {
 
 async function submitAuth(e) {
   e.preventDefault();
-  if (!sb) {
-    document.getElementById("authError").textContent = "Клиент Supabase не инициализирован. Проверьте config.js.";
-    return;
-  }
+  if (!sb) return;
   const email = document.getElementById("authEmail").value.trim();
   const password = document.getElementById("authPassword").value;
   const nick = document.getElementById("authNick").value.trim();
@@ -465,10 +459,7 @@ async function submitAuth(e) {
 
   if (authMode === "login") {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) {
-      errEl.textContent = error.message;
-      return;
-    }
+    if (error) { errEl.textContent = error.message; return; }
     state.user = data.user;
     await ensureMyProfileExists(data.user);
     closeAuthModal();
@@ -479,10 +470,7 @@ async function submitAuth(e) {
       password,
       options: { data: { nickname: nick || email.split("@")[0] } }
     });
-    if (error) {
-      errEl.textContent = error.message;
-      return;
-    }
+    if (error) { errEl.textContent = error.message; return; }
     if (data.session?.user) {
       state.user = data.session.user;
       await ensureMyProfileExists(data.session.user, nick);
@@ -510,7 +498,8 @@ async function persistPlayer(pl) {
   const idx = state.players.findIndex(x => x.id === clean.id);
   if (idx >= 0) state.players[idx] = clean;
   render();
-  await sb.from("players").update(clean).eq("id", clean.id).eq("user_id", state.user.id);
+  const { error } = await sb.from("players").update(clean).eq("id", clean.id).eq("user_id", state.user.id);
+  if (error) showErr(error.message);
 }
 
 setInterval(() => {
@@ -628,10 +617,11 @@ const FANTASY_EFFECTS = {
     { name: "Открытые ворота", desc: "Лимит подлянок на тебе увеличен на 1 до конца игры.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Лимит подлянок +1"; } },
     { name: "Тяжесть ноши", desc: "Штраф по HLTB: ≤10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф «Тяжесть ноши»"; } },
     { name: "Налог на азарт", desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
-    { name: "Рикошет коварства", desc: "Применяет на тебя случайную подлянку из твоего инвентаря.", apply: (p, st) => {
+    { name: "Рикошет коварства", desc: "Применяет на тебя случайную подлянку из твоего инвентаря.", apply: (p) => {
       if (!p.traps_inventory.length) return "Нет подлянок в инвентаре";
       const tr = p.traps_inventory.shift();
-      return applyTrapToPlayer(tr, p, p, st);
+      p.active_effects.push({ id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: tr.name, desc: tr.desc });
+      return `Сработал рикошет: ${tr.name}`;
     }},
     { name: "Великое очищение", desc: "Снимает все положительные эффекты.", apply: (p) => {
       p.active_effects = p.active_effects.filter(e => e.kind !== "pos");
@@ -662,36 +652,19 @@ function pickRandomTrap() {
   return { ...base, uid: Date.now() + "_" + Math.random().toString(36).slice(2, 7) };
 }
 
-function applyTrapToPlayer(trap, target, caster) {
-  const kvenIdx = target.active_effects.findIndex(e => e.name === "Знак Квен");
-  if (kvenIdx >= 0 && target.id !== caster.id) {
-    target.active_effects.splice(kvenIdx, 1);
-    return `Знак Квен заблокировал подлянку «${trap.name}»!`;
+async function useTrapBtn(uid, targetPlayerId) {
+  const p = getMyPlayer();
+  if (!p || !sb) return;
+  const { data, error } = await sb.rpc("apply_trap_to_player", {
+    p_trap_uid: uid,
+    p_target_player_id: targetPlayerId
+  });
+  if (error) {
+    showErr("Не удалось применить подлянку: " + error.message);
+    return;
   }
-  const maxAllowed = 3 + target.modifiers.trapCapBonus - target.modifiers.trapCapPenalty;
-  const currentTraps = target.active_effects.filter(e => e.fromTrap).length;
-  if (currentTraps >= Math.max(1, maxAllowed) && target.id !== caster.id) {
-    return `У ${target.name} достигнут лимит подлянок (${Math.max(1, maxAllowed)})!`;
-  }
-  let note = `Подлянка «${trap.name}» наложена на ${target.name}`;
-  if (trap.kind === "vampire") target.modifiers.vampireFrom = caster.id;
-  else if (trap.kind === "wither") target.modifiers.witherMods = true;
-  else if (trap.kind === "silence") target.modifiers.silenceNextPos = true;
-  else if (trap.kind === "stealCopy") {
-    const posEff = target.active_effects.find(e => e.kind === "pos");
-    if (posEff && caster.id !== target.id) caster.active_effects.push({ ...posEff, id: Date.now() });
-  } else if (trap.kind === "aiTrap") {
-    const hrs = Math.floor(Math.random() * 27) + 4;
-    target.modifiers.aiOraclePct = 0.10;
-    target.modifiers.aiOracleGame = { id: -Date.now(), title: `Подкидыш ИИ: Тайна глубин (${hrs}ч)`, genre: "Horror", tags: ["Horror"], hltb_hours: hrs, difficulty: 4, release_year: 2024 };
-  } else if (trap.kind === "dispel") {
-    const idx = target.active_effects.findIndex(e => e.kind === "pos");
-    if (idx >= 0) target.active_effects.splice(idx, 1);
-  } else if (trap.kind === "hexDice") {
-    target.modifiers.jinxNextRoll = true;
-  }
-  target.active_effects.push({ id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: trap.name, desc: trap.desc });
-  return note;
+  alert(data || "Подлянка применена!");
+  await reloadAll();
 }
 
 async function rollDiceAction() {
@@ -863,24 +836,6 @@ function spin30SecWheel() {
   requestAnimationFrame(frame);
 }
 
-async function placeBet(beneficiaryId, gameId, isEnemyBet, amount) {
-  const bettor = getMyPlayer();
-  if (!bettor) return openAuthModal("login");
-  const amt = parseInt(amount, 10);
-  if (!amt || amt <= 0) return;
-  const poolKey = isEnemyBet ? "enemy_roulette_pts" : "own_roulette_pts";
-  if (bettor[poolKey] < amt) return alert("Недостаточно очков рулетки!");
-  const existingBet = state.bets.filter(b => b.beneficiary_player_id === beneficiaryId && b.game_id === gameId).reduce((s, b) => s + b.amount, 0);
-  if (existingBet + amt > 250) return alert(`Лимит вложений в одну игру — 250 очков.`);
-
-  bettor[poolKey] -= amt;
-  await persistPlayer(bettor);
-  if (sb) {
-    await sb.from("roulette_bets").insert({ beneficiary_player_id: beneficiaryId, bettor_player_id: bettor.id, game_id: gameId, is_enemy_bet: isEnemyBet, amount: amt });
-    await reloadAll();
-  }
-}
-
 async function togglePlayTimer() {
   const p = getMyPlayer();
   if (!p) return;
@@ -902,7 +857,7 @@ function openEndModal(mode) {
   if (!p) return;
   const g = state.games.find(x => x.id === p.active_game_id) || p.modifiers.aiOracleGame;
   document.getElementById("endModalTitle").textContent = mode === "completed" ? `Завершение: ${g.title}` : `Дроп игры: ${g.title}`;
-  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч`;
+  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Год: ${g.release_year || "—"}`;
   document.getElementById("endModal").classList.add("open");
 }
 
@@ -923,6 +878,11 @@ async function confirmEndGame() {
   if (endMode === "completed") {
     delta = Math.max(1, Math.round(basePts * (p.modifiers.scoreMult || 1)));
     summary = p.modifiers.scoreMult !== 1 ? `Множитель ×${p.modifiers.scoreMult}` : "Стандартный расчёт";
+    if (p.modifiers.vampireFrom) {
+      delta -= 6;
+      summary += " • Вампирская подать (-6)";
+      await sb.rpc("claim_vampire_tribute", { p_victim_player_id: p.modifiers.vampireFrom });
+    }
     p.points += delta;
     p.streak += 1;
   } else {
@@ -937,9 +897,20 @@ async function confirmEndGame() {
   p.rolls += 1;
 
   await sb.from("game_history").insert({
-    player_id: p.id, game_id: g.id > 0 ? g.id : null, title: g.title, cover_url: g.cover_url || "",
-    status: endMode, actual_hours: actualHours, hltb_hours: g.hltb_hours, user_rating: rating, review,
-    points_delta: delta, base_points: basePts, effects_summary: summary, created_at: new Date().toISOString()
+    player_id: p.id,
+    game_id: g.id > 0 ? g.id : null,
+    title: g.title,
+    cover_url: g.cover_url || "",
+    release_year: g.release_year || null,
+    status: endMode,
+    actual_hours: actualHours,
+    hltb_hours: g.hltb_hours,
+    user_rating: rating,
+    review,
+    points_delta: delta,
+    base_points: basePts,
+    effects_summary: summary,
+    created_at: new Date().toISOString()
   });
 
   p.active_game_id = null;
@@ -975,6 +946,12 @@ function setTab(t) {
   render();
 }
 
+function getCompletedYear(h) {
+  if (h.release_year) return h.release_year;
+  const g = state.games.find(x => x.id === h.game_id || x.title === h.title);
+  return g?.release_year || null;
+}
+
 function render() {
   try {
     document.getElementById("poolCount").textContent = state.games.length;
@@ -1007,9 +984,18 @@ function renderBoard() {
   const longest = completedAll.length ? [...completedAll].sort((a, b) => b.actual_hours - a.actual_hours)[0] : null;
   const fastest = completedAll.length ? [...completedAll].sort((a, b) => a.actual_hours - b.actual_hours)[0] : null;
   const topPts = completedAll.length ? [...completedAll].sort((a, b) => b.points_delta - a.points_delta)[0] : null;
-  const yearsSorted = [...state.games].filter(g => g.release_year).sort((a, b) => a.release_year - b.release_year);
-  const oldest = yearsSorted[0];
-  const newest = yearsSorted[yearsSorted.length - 1];
+
+  const completedWithYear = completedAll
+    .map(h => ({ item: h, year: getCompletedYear(h) }))
+    .filter(x => typeof x.year === "number");
+
+  const oldestCompleted = completedWithYear.length
+    ? [...completedWithYear].sort((a, b) => a.year - b.year)[0]
+    : null;
+  const newestCompleted = completedWithYear.length
+    ? [...completedWithYear].sort((a, b) => b.year - a.year)[0]
+    : null;
+
   const feedItems = state.history.filter(h => h.status === "completed" || h.status === "dropped");
 
   document.getElementById("tab-board").innerHTML = `
@@ -1017,11 +1003,11 @@ function renderBoard() {
       <div>
         <div class="card">
           <h3>📊 Рекорды и факты</h3>
-          <div class="rec-item"><b>Самое долгое:</b><br>${longest ? `${longest.title} (${longest.actual_hours}ч)` : "Пока нет"}</div>
-          <div class="rec-item"><b>Самое быстрое:</b><br>${fastest ? `${fastest.title} (${fastest.actual_hours}ч)` : "Пока нет"}</div>
-          <div class="rec-item"><b>Рекорд очков:</b><br>${topPts ? `${topPts.title} (+${topPts.points_delta})` : "Пока нет"}</div>
-          <div class="rec-item"><b>Самая старая:</b><br>${oldest ? `${oldest.title} (${oldest.release_year})` : "—"}</div>
-          <div class="rec-item"><b>Самая новая:</b><br>${newest ? `${newest.title} (${newest.release_year})` : "—"}</div>
+          <div class="rec-item"><b>Самое долгое:</b><br>${longest ? `${longest.title} (${longest.actual_hours}ч — ${longest.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Самое быстрое:</b><br>${fastest ? `${fastest.title} (${fastest.actual_hours}ч — ${fastest.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Рекорд очков:</b><br>${topPts ? `${topPts.title} (+${topPts.points_delta} — ${topPts.player_id})` : "Пока нет"}</div>
+          <div class="rec-item"><b>Самая старая пройденная:</b><br>${oldestCompleted ? `${oldestCompleted.item.title} (${oldestCompleted.year} — ${oldestCompleted.item.player_id})` : "Пока нет пройденных игр"}</div>
+          <div class="rec-item"><b>Самая новая пройденная:</b><br>${newestCompleted ? `${newestCompleted.item.title} (${newestCompleted.year} — ${newestCompleted.item.player_id})` : "Пока нет пройденных игр"}</div>
         </div>
       </div>
 
@@ -1042,12 +1028,19 @@ function renderBoard() {
 
         <div class="card">
           <h2>📜 Лента завершений и дропов</h2>
-          ${feedItems.length === 0 ? '<p class="muted">Пока записей нет.</p>' : feedItems.map(h => `
-            <div class="item-row">
-              <div><span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span> <b>${h.player_id}</b> — <b>${h.title}</b></div>
-              <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'};">${h.points_delta >= 0 ? '+' : ''}${h.points_delta}</div>
-            </div>
-          `).join("")}
+          ${feedItems.length === 0 ? '<p class="muted">Пока записей нет.</p>' : feedItems.map(h => {
+            const yr = getCompletedYear(h);
+            return `
+              <div class="item-row">
+                <div>
+                  <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
+                  <b>${h.player_id}</b> — <b>${h.title}</b> ${yr ? `<span class="muted">(${yr})</span>` : ""}
+                  <div class="muted" style="margin-top:3px;">${h.actual_hours}ч • ${h.effects_summary || ""}</div>
+                </div>
+                <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'};">${h.points_delta >= 0 ? '+' : ''}${h.points_delta}</div>
+              </div>
+            `;
+          }).join("")}
         </div>
       </div>
     </div>
@@ -1070,6 +1063,7 @@ function renderProfile() {
     return;
   }
 
+  const rivals = state.players.filter(x => x.id !== p.id);
   const activeGame = p.active_game_id ? (state.games.find(g => g.id === p.active_game_id) || p.modifiers.aiOracleGame) : null;
   let stageHtml = "";
   if (p.phase === "dice") {
@@ -1129,9 +1123,27 @@ function renderProfile() {
     </div>
     <div class="profile-layout">
       <div>${stageHtml}</div>
-      <div class="card">
-        <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
-        ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `<div class="item-row"><div><b>${e.name}</b><div class="muted">${e.desc}</div></div></div>`).join("")}
+      <div>
+        <div class="card">
+          <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
+          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `<div class="item-row"><div><b>${e.name}</b><div class="muted">${e.desc}</div></div></div>`).join("")}
+        </div>
+        <div class="card">
+          <h3>😈 Подлянки в инвентаре (${p.traps_inventory.length})</h3>
+          ${p.traps_inventory.length === 0 ? '<p class="muted">Подлянок пока нет.</p>' : p.traps_inventory.map(t => `
+            <div class="item-row">
+              <div><b>${t.name}</b><div class="muted">${t.desc}</div></div>
+              ${rivals.length > 0 ? `
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <select id="trapTarget_${t.uid}" style="width:auto;">
+                    ${rivals.map(r => `<option value="${r.id}">${r.name}</option>`).join("")}
+                  </select>
+                  <button class="danger" onclick="useTrapBtn('${t.uid}', document.getElementById('trapTarget_${t.uid}').value)">Кинуть</button>
+                </div>
+              ` : '<span class="muted">Нужен соперник</span>'}
+            </div>
+          `).join("")}
+        </div>
       </div>
     </div>
   `;
