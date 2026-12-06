@@ -287,6 +287,26 @@ function getGameCategoryId(game) {
   return 7;
 }
 
+// Определение серии и порядка игры внутри серии
+function getSeriesInfo(game) {
+  if (game.series_key) {
+    return {
+      key: String(game.series_key).trim().toLowerCase(),
+      order: typeof game.series_order === "number" ? game.series_order : (game.release_year || 9999)
+    };
+  }
+  const raw = String(game.title || "").trim();
+  const m = raw.match(/^(.*?)\s+(?:part|pt\.?|chapter|ch\.?|act|episode|ep\.?|book|vol\.?|#)?\s*(\d+|[ivx]+)$/i);
+  if (m && m[1].trim().length >= 2) {
+    const baseKey = m[1].trim().toLowerCase().replace(/[^a-z0-9а-яё]+/gi, "_");
+    const romanMap = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+    const numPart = /^\d+$/.test(m[2]) ? parseInt(m[2], 10) : (romanMap[m[2].toLowerCase()] || 99);
+    return { key: baseKey, order: numPart };
+  }
+  const normTitle = raw.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, "_");
+  return { key: "single_" + normTitle + "_" + (game.id || ""), order: game.release_year || 9999 };
+}
+
 function defaultMods() {
   return {
     dropPct: 0.5,
@@ -733,29 +753,58 @@ async function moveToWheel() {
   await persistPlayer(p);
 }
 
+// Формируем пул колеса с учётом серий:
+// 1. Дроп и прохождение двигают серию вперёд для конкретного игрока.
+// 2. Из каждой серии берётся только первая не закрытая игра.
+// 3. Применяются фильтры категории/эпохи от кубиков (с безопасным откатом, если выборка пуста).
 function getWheelItems(p) {
-  const doneIds = new Set(state.history.filter(h => h.player_id === p.id && (h.status === "completed" || h.status === "dropped")).map(h => h.game_id));
-  let pool = state.games.filter(g => !doneIds.has(g.id));
+  const closedIds = new Set(
+    state.history
+      .filter(h => h.player_id === p.id && (h.status === "completed" || h.status === "dropped"))
+      .map(h => h.game_id)
+  );
+
+  const seriesMap = new Map();
+  for (const g of state.games) {
+    const info = getSeriesInfo(g);
+    if (!seriesMap.has(info.key)) seriesMap.set(info.key, []);
+    seriesMap.get(info.key).push({ game: g, order: info.order });
+  }
+
+  let pool = [];
+  for (const [, list] of seriesMap.entries()) {
+    list.sort((a, b) => (a.order - b.order) || ((a.game.release_year || 9999) - (b.game.release_year || 9999)) || (a.game.id - b.game.id));
+    const nextUnplayed = list.find(entry => !closedIds.has(entry.game.id));
+    if (nextUnplayed) {
+      pool.push(nextUnplayed.game);
+    }
+  }
+
+  let filtered = [...pool];
   if (p.modifiers.wheelCategoryId) {
     const allowedTags = CATEGORIES[p.modifiers.wheelCategoryId].tags;
-    const filtered = pool.filter(g => getGameCategoryId(g) === p.modifiers.wheelCategoryId || (Array.isArray(g.tags) && g.tags.some(t => allowedTags.includes(t))));
-    if (filtered.length) pool = filtered;
+    const byCat = filtered.filter(g => getGameCategoryId(g) === p.modifiers.wheelCategoryId || (Array.isArray(g.tags) && g.tags.some(t => allowedTags.includes(t))));
+    if (byCat.length) filtered = byCat;
   }
   if (p.modifiers.wheelEra === "pre2012") {
-    const filtered = pool.filter(g => g.release_year < 2012);
-    if (filtered.length) pool = filtered;
+    const byEra = filtered.filter(g => g.release_year && g.release_year < 2012);
+    if (byEra.length) filtered = byEra;
   } else if (p.modifiers.wheelEra === "post2012") {
-    const filtered = pool.filter(g => g.release_year > 2012);
-    if (filtered.length) pool = filtered;
+    const byEra = filtered.filter(g => g.release_year && g.release_year > 2012);
+    if (byEra.length) filtered = byEra;
   }
-  if (!pool.length) pool = state.games;
+
+  if (!filtered.length) filtered = pool.length ? pool : state.games;
 
   const aiPct = p.modifiers.aiOraclePct || 0;
-  const regularTotalWeight = Math.max(10, pool.length);
-  const items = pool.map(g => {
-    const betPts = state.bets.filter(b => b.beneficiary_player_id === p.id && b.game_id === g.id).reduce((s, b) => s + Math.min(250, b.amount), 0);
+  const regularTotalWeight = Math.max(10, filtered.length);
+  const items = filtered.map(g => {
+    const betPts = state.bets
+      .filter(b => b.beneficiary_player_id === p.id && b.game_id === g.id)
+      .reduce((s, b) => s + Math.min(250, b.amount), 0);
     return { game: g, weight: 1 + (betPts / 50) * 0.6, betPts };
   });
+
   if (aiPct > 0 && p.modifiers.aiOracleGame) {
     items.push({ game: p.modifiers.aiOracleGame, weight: (regularTotalWeight * aiPct) / (1 - aiPct), isAi: true, betPts: 0 });
   }
