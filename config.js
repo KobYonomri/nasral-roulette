@@ -1,4 +1,4 @@
 window.EVENT_CONFIG = {
-  supabaseUrl: "ВСТАВЬ_СЮДА_ТВОЙ_SUPABASE_URL",
-  supabaseAnonKey: "ВСТАВЬ_СЮДА_ТВОЙ_SUPABASE_ANON_KEY"
+  supabaseUrl: "https://rfzdwdkkxkrzhbexvxnp.supabase.co",
+  supabaseAnonKey: "sb_publishable_H7_kLyGblbsA-0sIAROEjg_Lw9hR8nN"
 };
