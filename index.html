@@ -110,8 +110,9 @@
 
     .item-row {
       background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
+    .feed-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; }
     .rec-item { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
     .rec-item:last-child { border-bottom: none; }
@@ -134,7 +135,7 @@
       padding: 20px; max-width: 460px; width: 100%;
     }
     .game-thumb {
-      width: 64px; height: 36px; object-fit: cover; border-radius: 6px;
+      width: 72px; height: 40px; object-fit: cover; border-radius: 6px;
       background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
     }
 
@@ -264,6 +265,17 @@ let state = {
   games: [],
   history: [],
   bets: []
+};
+
+// Черновик формы добавления игры — сохраняется при переключении вкладок до перезагрузки страницы
+let draftGameForm = {
+  title: "",
+  cat: "1",
+  hltb: "",
+  year: "",
+  diff: "",
+  rating: "",
+  cover: ""
 };
 
 let authMode = "login";
@@ -856,7 +868,6 @@ function buildWheelSvg(items) {
   return out;
 }
 
-// Ставки очков на вес игры в рулетке
 async function placeRouletteBet() {
   const me = getMyPlayer();
   if (!me || !sb) return;
@@ -946,7 +957,6 @@ function spin30SecWheel() {
       p.elapsed_sec = 0;
       p.timer_running = false;
       p.last_tick = null;
-      // Сжигаем отыгравшие ставки на этого игрока после крутки
       if (sb) {
         sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
       }
@@ -1047,8 +1057,29 @@ async function confirmEndGame() {
 }
 
 // ==========================================
-// ЖИВОЙ АВТОКОМПЛИТ КАК В STEAM
+// ЖИВОЙ АВТОКОМПЛИТ КАК В STEAM + СОХРАНЕНИЕ ЧЕРНОВИКА
 // ==========================================
+function syncDraftFromInputs() {
+  const t = document.getElementById("gTitle");
+  const c = document.getElementById("gCat");
+  const h = document.getElementById("gHltb");
+  const y = document.getElementById("gYear");
+  const d = document.getElementById("gDiff");
+  const r = document.getElementById("gRating");
+  const cv = document.getElementById("gCover");
+  if (t) draftGameForm.title = t.value;
+  if (c) draftGameForm.cat = c.value;
+  if (h) draftGameForm.hltb = h.value;
+  if (y) draftGameForm.year = y.value;
+  if (d) draftGameForm.diff = d.value;
+  if (r) draftGameForm.rating = r.value;
+  if (cv) draftGameForm.cover = cv.value;
+}
+
+function resetDraftForm() {
+  draftGameForm = { title: "", cat: "1", hltb: "", year: "", diff: "", rating: "", cover: "" };
+}
+
 async function fetchJsonWithCorsFallback(targetUrl) {
   const proxies = [
     url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
@@ -1065,6 +1096,7 @@ async function fetchJsonWithCorsFallback(targetUrl) {
 }
 
 function handleGameTitleInput(val) {
+  draftGameForm.title = val;
   clearTimeout(acTimer);
   const box = document.getElementById("steamAcDropdown");
   if (!box) return;
@@ -1120,6 +1152,11 @@ async function selectSteamAutocomplete(idx) {
   if (box) box.classList.remove("open");
   if (!item) return;
 
+  const coverUrl = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`;
+  draftGameForm.title = item.name;
+  draftGameForm.cover = coverUrl;
+  if (item.metascore) draftGameForm.rating = String(+(parseInt(item.metascore, 10) / 10).toFixed(1));
+
   const titleEl = document.getElementById("gTitle");
   const coverEl = document.getElementById("gCover");
   const ratingEl = document.getElementById("gRating");
@@ -1127,23 +1164,30 @@ async function selectSteamAutocomplete(idx) {
   const catEl = document.getElementById("gCat");
   const diffEl = document.getElementById("gDiff");
 
-  if (titleEl) titleEl.value = item.name;
-  if (coverEl) coverEl.value = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`;
-  if (ratingEl && item.metascore) ratingEl.value = +(parseInt(item.metascore, 10) / 10).toFixed(1);
+  if (titleEl) titleEl.value = draftGameForm.title;
+  if (coverEl) coverEl.value = draftGameForm.cover;
+  if (ratingEl && draftGameForm.rating) ratingEl.value = draftGameForm.rating;
 
-  // Догружаем год выхода, теги и Metacritic из appdetails
   const detailsUrl = `https://store.steampowered.com/api/appdetails?appids=${item.id}&l=english`;
   const detailsJson = await fetchJsonWithCorsFallback(detailsUrl);
   const d = detailsJson?.[item.id]?.data;
   if (d) {
     const ym = d.release_date?.date?.match(/\b(19\d{2}|20\d{2})\b/);
-    if (ym && yearEl) yearEl.value = ym[1];
-    if (d.metacritic?.score && ratingEl) ratingEl.value = +(d.metacritic.score / 10).toFixed(1);
-    if (Array.isArray(d.genres) && catEl) {
+    if (ym) {
+      draftGameForm.year = ym[1];
+      if (yearEl) yearEl.value = ym[1];
+    }
+    if (d.metacritic?.score) {
+      draftGameForm.rating = String(+(d.metacritic.score / 10).toFixed(1));
+      if (ratingEl) ratingEl.value = draftGameForm.rating;
+    }
+    if (Array.isArray(d.genres)) {
       const catId = mapGenresToCategory(d.genres);
-      catEl.value = String(catId);
-      if (diffEl && !diffEl.value) {
-        diffEl.value = catId === 2 || catId === 4 ? "6" : (catId === 6 ? "6" : "5");
+      draftGameForm.cat = String(catId);
+      if (catEl) catEl.value = String(catId);
+      if (!draftGameForm.diff) {
+        draftGameForm.diff = catId === 2 || catId === 4 || catId === 6 ? "6" : "5";
+        if (diffEl) diffEl.value = draftGameForm.diff;
       }
     }
   }
@@ -1152,13 +1196,14 @@ async function selectSteamAutocomplete(idx) {
 async function addGameForm(e) {
   e.preventDefault();
   if (!state.user) return openAuthModal("login");
-  const title = document.getElementById("gTitle").value.trim();
-  const catId = parseInt(document.getElementById("gCat").value, 10);
-  const hltb = parseFloat(document.getElementById("gHltb").value) || 10;
-  const year = parseInt(document.getElementById("gYear").value, 10) || 2020;
-  const diff = parseInt(document.getElementById("gDiff").value, 10) || 5;
-  const ratingVal = parseFloat(document.getElementById("gRating").value);
-  const cover = document.getElementById("gCover").value.trim();
+  syncDraftFromInputs();
+  const title = draftGameForm.title.trim();
+  const catId = parseInt(draftGameForm.cat, 10);
+  const hltb = parseFloat(draftGameForm.hltb) || 10;
+  const year = parseInt(draftGameForm.year, 10) || 2020;
+  const diff = parseInt(draftGameForm.diff, 10) || 5;
+  const ratingVal = parseFloat(draftGameForm.rating);
+  const cover = draftGameForm.cover.trim();
   if (!title || !sb) return;
   await sb.from("games").insert({
     title,
@@ -1170,11 +1215,13 @@ async function addGameForm(e) {
     release_year: year,
     cover_url: cover
   });
+  resetDraftForm();
   e.target.reset();
   await reloadAll();
 }
 
 function setTab(t) {
+  if (state.tab === "pool") syncDraftFromInputs();
   state.tab = t;
   render();
 }
@@ -1185,8 +1232,15 @@ function getCompletedYear(h) {
   return g?.release_year || null;
 }
 
+function getHistoryCover(h) {
+  if (h.cover_url) return h.cover_url;
+  const g = state.games.find(x => x.id === h.game_id || x.title === h.title);
+  return g?.cover_url || "";
+}
+
 function render() {
   try {
+    if (state.tab === "pool") syncDraftFromInputs();
     document.getElementById("poolCount").textContent = state.games.length;
     ["board", "profile", "pool"].forEach(t => {
       const btn = document.getElementById(`btn-${t}`);
@@ -1263,14 +1317,18 @@ function renderBoard() {
           <h2>📜 Лента завершений и дропов</h2>
           ${feedItems.length === 0 ? '<p class="muted">Пока записей нет.</p>' : feedItems.map(h => {
             const yr = getCompletedYear(h);
+            const cover = getHistoryCover(h);
             return `
               <div class="item-row">
-                <div>
-                  <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
-                  <b>${h.player_id}</b> — <b>${h.title}</b> ${yr ? `<span class="muted">(${yr})</span>` : ""}
-                  <div class="muted" style="margin-top:3px;">${h.actual_hours}ч • ${h.effects_summary || ""}</div>
+                <div class="feed-left">
+                  ${cover ? `<img src="${cover}" alt="${h.title}" class="game-thumb" />` : `<div class="game-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;">—</div>`}
+                  <div style="min-width:0;">
+                    <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
+                    <b>${h.player_id}</b> — <b>${h.title}</b> ${yr ? `<span class="muted">(${yr})</span>` : ""}
+                    <div class="muted" style="margin-top:3px;">${h.actual_hours}ч • ${h.effects_summary || ""}</div>
+                  </div>
                 </div>
-                <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'};">${h.points_delta >= 0 ? '+' : ''}${h.points_delta}</div>
+                <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'}; flex-shrink:0;">${h.points_delta >= 0 ? '+' : ''}${h.points_delta}</div>
               </div>
             `;
           }).join("")}
@@ -1430,17 +1488,18 @@ function renderPool() {
       <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
         <div class="search-ac-wrap">
           <input id="gTitle" placeholder="Начни вводить название игры..." autocomplete="off"
+                 value="${draftGameForm.title.replace(/"/g, '&quot;')}"
                  oninput="handleGameTitleInput(this.value)"
                  onblur="setTimeout(() => { const b = document.getElementById('steamAcDropdown'); if (b) b.classList.remove('open'); }, 180)"
                  required />
           <div id="steamAcDropdown" class="ac-dropdown"></div>
         </div>
-        <select id="gCat">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}">${id}: ${c.name}</option>`).join("")}</select>
-        <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" required />
-        <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" required />
-        <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" required />
-        <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" />
-        <input id="gCover" placeholder="Обложка URL (авто из Steam)" />
+        <select id="gCat" onchange="draftGameForm.cat = this.value">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}" ${String(draftGameForm.cat) === String(id) ? "selected" : ""}>${id}: ${c.name}</option>`).join("")}</select>
+        <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" value="${draftGameForm.hltb}" oninput="draftGameForm.hltb = this.value" required />
+        <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" value="${draftGameForm.year}" oninput="draftGameForm.year = this.value" required />
+        <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" value="${draftGameForm.diff}" oninput="draftGameForm.diff = this.value" required />
+        <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" value="${draftGameForm.rating}" oninput="draftGameForm.rating = this.value" />
+        <input id="gCover" placeholder="Обложка URL (авто из Steam)" value="${draftGameForm.cover.replace(/"/g, '&quot;')}" oninput="draftGameForm.cover = this.value" />
         <button type="submit" class="primary">Добавить</button>
       </form>
     </div>
