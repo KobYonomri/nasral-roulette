@@ -54,8 +54,15 @@
     button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--bad); color: #fca5a5; }
     button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+    .player-link {
+      background: none; border: none; padding: 0; margin: 0;
+      color: #c4b5fd; font-weight: 700; font-size: inherit; cursor: pointer;
+      display: inline; text-align: left;
+    }
+    .player-link:hover { color: #fff; text-decoration: underline; background: none; border: none; }
+
     .wrap { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
-    .board-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+    .board-layout { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
     .profile-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start; }
     @media (max-width: 960px) {
       .board-layout, .profile-layout { grid-template-columns: 1fr; }
@@ -114,8 +121,17 @@
     }
     .feed-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; }
-    .rec-item { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+
+    .rec-item {
+      padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+      display: flex; align-items: center; gap: 10px;
+    }
     .rec-item:last-child { border-bottom: none; }
+    .rec-thumb {
+      width: 56px; height: 32px; object-fit: cover; border-radius: 5px;
+      background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px;
+    }
 
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
@@ -137,6 +153,12 @@
     .game-thumb {
       width: 72px; height: 40px; object-fit: cover; border-radius: 6px;
       background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
+    }
+    .readonly-banner {
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 13px;
     }
 
     /* Живой автокомплит как в Steam */
@@ -260,6 +282,7 @@ try {
 
 let state = {
   tab: "board",
+  inspectedPlayerId: null,
   user: null,
   players: [],
   games: [],
@@ -267,7 +290,6 @@ let state = {
   bets: []
 };
 
-// Черновик формы добавления игры — сохраняется при переключении вкладок до перезагрузки страницы
 let draftGameForm = {
   title: "",
   cat: "1",
@@ -313,6 +335,41 @@ function playTick() {
     osc.start();
     osc.stop(audioCtx.currentTime + 0.04);
   } catch (e) {}
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Чистое имя игрока без технических суффиксов вида _a1b2c3
+function cleanNickname(raw) {
+  if (!raw) return "Игрок";
+  return String(raw).replace(/_[a-z0-9]{4,8}$/i, "").trim() || String(raw);
+}
+
+function getPlayerDisplayName(playerId) {
+  if (!playerId) return "Игрок";
+  const found = state.players.find(p => p.id === playerId || p.user_id === playerId);
+  if (found && found.name) return cleanNickname(found.name);
+  return cleanNickname(playerId);
+}
+
+function renderPlayerButton(playerId, fallbackName = "") {
+  const label = getPlayerDisplayName(playerId) || cleanNickname(fallbackName || playerId);
+  const safeId = escapeHtml(playerId);
+  return `<button type="button" class="player-link" onclick="inspectPlayerProfile('${safeId}')">${escapeHtml(label)}</button>`;
+}
+
+function inspectPlayerProfile(playerId) {
+  if (state.tab === "pool") syncDraftFromInputs();
+  state.inspectedPlayerId = playerId;
+  state.tab = "profile";
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function getGameCategoryId(game) {
@@ -398,7 +455,7 @@ async function ensureMyProfileExists(user, preferredNick = "") {
   let existing = state.players.find(p => p.user_id === user.id);
   if (existing) return existing;
 
-  const baseNick = (preferredNick || user.user_metadata?.nickname || user.email.split("@")[0] || "Player").trim();
+  const baseNick = cleanNickname(preferredNick || user.user_metadata?.nickname || user.email.split("@")[0] || "Player");
   const slug = baseNick.toLowerCase().replace(/[^a-z0-9а-яё_-]/gi, "_") || "player";
   const uniqueId = `${slug}_${user.id.slice(0, 6)}`;
 
@@ -542,6 +599,7 @@ async function logoutUser() {
   if (!sb) return;
   await sb.auth.signOut();
   state.user = null;
+  state.inspectedPlayerId = null;
   if (state.tab === "profile") state.tab = "board";
   render();
 }
@@ -559,7 +617,7 @@ async function persistPlayer(pl) {
 
 setInterval(() => {
   const me = getMyPlayer();
-  if (!me || me.phase !== "playing" || !me.timer_running || !me.last_tick) return;
+  if (!me || state.inspectedPlayerId || me.phase !== "playing" || !me.timer_running || !me.last_tick) return;
   const now = Date.now();
   const diff = Math.floor((now - me.last_tick) / 1000);
   if (diff >= 1) {
@@ -860,7 +918,7 @@ function buildWheelSvg(items) {
       const tx = 170 + 108 * Math.cos(mid), ty = 170 + 108 * Math.sin(mid);
       const rot = deg + slice / 2;
       const label = it.game.title.length > 14 ? it.game.title.slice(0, 13) + "…" : it.game.title;
-      out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${label}</text>`;
+      out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${escapeHtml(label)}</text>`;
     }
     deg += slice;
   });
@@ -1056,9 +1114,6 @@ async function confirmEndGame() {
   await reloadAll();
 }
 
-// ==========================================
-// ЖИВОЙ АВТОКОМПЛИТ КАК В STEAM + СОХРАНЕНИЕ ЧЕРНОВИКА
-// ==========================================
 function syncDraftFromInputs() {
   const t = document.getElementById("gTitle");
   const c = document.getElementById("gCat");
@@ -1124,9 +1179,9 @@ function handleGameTitleInput(val) {
       const thumb = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${it.id}/header.jpg`;
       return `
         <div class="ac-item" onmousedown="selectSteamAutocomplete(${idx})">
-          <img src="${thumb}" alt="" onerror="this.src='${it.tiny_image || ""}'" />
+          <img src="${thumb}" alt="" onerror="this.src='${escapeHtml(it.tiny_image || "")}'" />
           <div style="min-width:0;">
-            <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${it.name}</div>
+            <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
             <div class="muted" style="font-size:11px;">Steam AppID: ${it.id}${it.metascore ? ` • Metacritic: ${it.metascore}` : ""}</div>
           </div>
         </div>
@@ -1222,6 +1277,10 @@ async function addGameForm(e) {
 
 function setTab(t) {
   if (state.tab === "pool") syncDraftFromInputs();
+  if (t === "profile") {
+    const me = getMyPlayer();
+    if (me) state.inspectedPlayerId = null;
+  }
   state.tab = t;
   render();
 }
@@ -1233,9 +1292,25 @@ function getCompletedYear(h) {
 }
 
 function getHistoryCover(h) {
-  if (h.cover_url) return h.cover_url;
-  const g = state.games.find(x => x.id === h.game_id || x.title === h.title);
+  if (h?.cover_url) return h.cover_url;
+  const g = state.games.find(x => (h?.game_id && x.id === h.game_id) || (h?.title && x.title === h.title));
   return g?.cover_url || "";
+}
+
+function renderRecordRow(label, titleText, metaText, coverUrl) {
+  const thumbHtml = coverUrl
+    ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(titleText)}" class="rec-thumb" />`
+    : `<div class="rec-thumb">—</div>`;
+  return `
+    <div class="rec-item">
+      ${thumbHtml}
+      <div style="min-width:0;">
+        <b>${escapeHtml(label)}:</b><br>
+        ${titleText ? `<span>${escapeHtml(titleText)}</span>` : `<span class="muted">Пока нет</span>`}
+        ${metaText ? `<div class="muted" style="font-size:12px;">${metaText}</div>` : ""}
+      </div>
+    </div>
+  `;
 }
 
 function render() {
@@ -1253,7 +1328,7 @@ function render() {
     const authBar = document.getElementById("authBar");
     if (authBar) {
       authBar.innerHTML = state.user
-        ? `<span class="muted">Вы вошли как <b>${me ? me.name : state.user.email}</b></span><button onclick="logoutUser()">Выйти</button>`
+        ? `<span class="muted">Вы вошли как <button type="button" class="player-link" onclick="inspectPlayerProfile('${escapeHtml(me ? me.id : state.user.id)}')">${escapeHtml(me ? cleanNickname(me.name) : state.user.email)}</button></span><button onclick="logoutUser()">Выйти</button>`
         : `<button class="primary" onclick="openAuthModal('login')">Войти</button><button onclick="openAuthModal('signup')">Регистрация</button>`;
     }
 
@@ -1290,11 +1365,36 @@ function renderBoard() {
       <div>
         <div class="card">
           <h3>📊 Рекорды и факты</h3>
-          <div class="rec-item"><b>Самое долгое:</b><br>${longest ? `${longest.title} (${longest.actual_hours}ч — ${longest.player_id})` : "Пока нет"}</div>
-          <div class="rec-item"><b>Самое быстрое:</b><br>${fastest ? `${fastest.title} (${fastest.actual_hours}ч — ${fastest.player_id})` : "Пока нет"}</div>
-          <div class="rec-item"><b>Рекорд очков:</b><br>${topPts ? `${topPts.title} (+${topPts.points_delta} — ${topPts.player_id})` : "Пока нет"}</div>
-          <div class="rec-item"><b>Самая старая пройденная:</b><br>${oldestCompleted ? `${oldestCompleted.item.title} (${oldestCompleted.year} — ${oldestCompleted.item.player_id})` : "Пока нет пройденных игр"}</div>
-          <div class="rec-item"><b>Самая новая пройденная:</b><br>${newestCompleted ? `${newestCompleted.item.title} (${newestCompleted.year} — ${newestCompleted.item.player_id})` : "Пока нет пройденных игр"}</div>
+          ${renderRecordRow(
+            "Самое долгое прохождение",
+            longest ? longest.title : "",
+            longest ? `${longest.actual_hours}ч — ${escapeHtml(getPlayerDisplayName(longest.player_id))}` : "",
+            longest ? getHistoryCover(longest) : ""
+          )}
+          ${renderRecordRow(
+            "Самое быстрое прохождение",
+            fastest ? fastest.title : "",
+            fastest ? `${fastest.actual_hours}ч — ${escapeHtml(getPlayerDisplayName(fastest.player_id))}` : "",
+            fastest ? getHistoryCover(fastest) : ""
+          )}
+          ${renderRecordRow(
+            "Рекорд очков за одну игру",
+            topPts ? topPts.title : "",
+            topPts ? `+${topPts.points_delta} — ${escapeHtml(getPlayerDisplayName(topPts.player_id))}` : "",
+            topPts ? getHistoryCover(topPts) : ""
+          )}
+          ${renderRecordRow(
+            "Самая старая игра",
+            oldestCompleted ? oldestCompleted.item.title : "",
+            oldestCompleted ? `${oldestCompleted.year} — ${escapeHtml(getPlayerDisplayName(oldestCompleted.item.player_id))}` : "",
+            oldestCompleted ? getHistoryCover(oldestCompleted.item) : ""
+          )}
+          ${renderRecordRow(
+            "Самая новая игра",
+            newestCompleted ? newestCompleted.item.title : "",
+            newestCompleted ? `${newestCompleted.year} — ${escapeHtml(getPlayerDisplayName(newestCompleted.item.player_id))}` : "",
+            newestCompleted ? getHistoryCover(newestCompleted.item) : ""
+          )}
         </div>
       </div>
 
@@ -1308,7 +1408,7 @@ function renderBoard() {
                 const done = ph.filter(h => h.status === "completed").length;
                 const drops = ph.filter(h => h.status === "dropped").length;
                 const totalSec = ph.reduce((s, h) => s + (h.actual_hours || 0) * 3600, 0) + (pl.elapsed_sec || 0);
-                return `<tr><td><b>${pl.name}</b></td><td><b>${pl.points}</b></td><td>${fmtSec(Math.round(totalSec))}</td><td>${done}</td><td>${drops}</td></tr>`;
+                return `<tr><td>${renderPlayerButton(pl.id, pl.name)}</td><td><b>${pl.points}</b></td><td>${fmtSec(Math.round(totalSec))}</td><td>${done}</td><td>${drops}</td></tr>`;
               }).join("")}</tbody></table>`
           }
         </div>
@@ -1321,11 +1421,11 @@ function renderBoard() {
             return `
               <div class="item-row">
                 <div class="feed-left">
-                  ${cover ? `<img src="${cover}" alt="${h.title}" class="game-thumb" />` : `<div class="game-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;">—</div>`}
+                  ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(h.title)}" class="game-thumb" />` : `<div class="game-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;">—</div>`}
                   <div style="min-width:0;">
                     <span class="badge ${h.status === 'completed' ? 'good' : 'bad'}">${h.status === 'completed' ? 'Пройдено' : 'Дроп'}</span>
-                    <b>${h.player_id}</b> — <b>${h.title}</b> ${yr ? `<span class="muted">(${yr})</span>` : ""}
-                    <div class="muted" style="margin-top:3px;">${h.actual_hours}ч • ${h.effects_summary || ""}</div>
+                    ${renderPlayerButton(h.player_id)} — <b>${escapeHtml(h.title)}</b> ${yr ? `<span class="muted">(${yr})</span>` : ""}
+                    <div class="muted" style="margin-top:3px;">${h.actual_hours}ч • ${escapeHtml(h.effects_summary || "")}</div>
                   </div>
                 </div>
                 <div style="font-weight:800; color:${h.points_delta >= 0 ? 'var(--good)' : 'var(--bad)'}; flex-shrink:0;">${h.points_delta >= 0 ? '+' : ''}${h.points_delta}</div>
@@ -1339,8 +1439,12 @@ function renderBoard() {
 }
 
 function renderProfile() {
-  const p = getMyPlayer();
-  if (!state.user || !p) {
+  const me = getMyPlayer();
+  const targetPlayer = state.inspectedPlayerId
+    ? state.players.find(x => x.id === state.inspectedPlayerId)
+    : me;
+
+  if (!targetPlayer) {
     document.getElementById("tab-profile").innerHTML = `
       <div class="card">
         <h2>Войдите или зарегистрируйтесь</h2>
@@ -1354,8 +1458,19 @@ function renderProfile() {
     return;
   }
 
+  const isReadOnly = !me || targetPlayer.id !== me.id;
+  const p = targetPlayer;
   const rivals = state.players.filter(x => x.id !== p.id);
   const activeGame = p.active_game_id ? (state.games.find(g => g.id === p.active_game_id) || p.modifiers.aiOracleGame) : null;
+  const displayName = cleanNickname(p.name);
+
+  const readOnlyBannerHtml = isReadOnly
+    ? `<div class="readonly-banner">
+         <div>👁️ Просмотр профиля игрока <b>${escapeHtml(displayName)}</b> — только чтение, изменять ничего нельзя.</div>
+         <button type="button" onclick="setTab('board')">← На главную</button>
+       </div>`
+    : "";
+
   let stageHtml = "";
   if (p.phase === "dice") {
     const ld = p.last_dice;
@@ -1363,15 +1478,18 @@ function renderProfile() {
       <div class="card">
         <h2>🎲 Бросок костей <span class="badge special">Бросков: ${p.rolls}</span></h2>
         <div class="dice-row">
-          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d1 : '?'}</div></div>
-          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d2 : '?'}</div></div>
-          <div class="die-box"><div class="die ${rolling ? 'roll' : ''}">${ld ? ld.d3 : '?'}</div></div>
+          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d1 : '?'}</div></div>
+          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d2 : '?'}</div></div>
+          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d3 : '?'}</div></div>
         </div>
-        ${ld ? `<div class="item-row" style="margin-bottom:12px;"><div><span class="badge ${ld.badgeKind}">${ld.title}</span><div class="muted" style="margin-top:4px;">${ld.summary}</div></div></div>` : ""}
-        <div style="display:flex; gap:8px;">
-          <button class="primary" onclick="rollDiceAction()" ${p.rolls <= 0 || rolling ? 'disabled' : ''}>Бросить кости (${p.rolls})</button>
-          <button class="good" onclick="moveToWheel()">Перейти к рулетке ➔</button>
-        </div>
+        ${ld ? `<div class="item-row" style="margin-bottom:12px;"><div><span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span><div class="muted" style="margin-top:4px;">${escapeHtml(ld.summary)}</div></div></div>` : ""}
+        ${isReadOnly
+          ? `<p class="muted">Этап броска костей у игрока ${escapeHtml(displayName)}.</p>`
+          : `<div style="display:flex; gap:8px;">
+               <button class="primary" onclick="rollDiceAction()" ${p.rolls <= 0 || rolling ? 'disabled' : ''}>Бросить кости (${p.rolls})</button>
+               <button class="good" onclick="moveToWheel()">Перейти к рулетке ➔</button>
+             </div>`
+        }
       </div>
     `;
   } else if (p.phase === "wheel") {
@@ -1383,47 +1501,52 @@ function renderProfile() {
         <div class="wheel-wrap">
           <div class="pointer"></div>
           <div class="wheel-circle"><svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg></div>
-          <button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spin30SecWheel()" ${spinning ? 'disabled' : ''}>${spinning ? 'Крутится...' : 'Запустить 30-сек. крутку'}</button>
+          ${isReadOnly
+            ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} находится на этапе рулетки.</p>`
+            : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spin30SecWheel()" ${spinning ? 'disabled' : ''}>${spinning ? 'Крутится...' : 'Запустить 30-сек. крутку'}</button>`
+          }
         </div>
 
-        <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
-          <h3>⚖️ Усилить вес игры в рулетке</h3>
-          <p class="muted" style="margin-bottom:10px;">
-            Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру)
-          </p>
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
-            <select id="betTargetPlayer">
-              <option value="${p.id}">На себя (${p.name})</option>
-              ${rivals.map(r => `<option value="${r.id}">На врага (${r.name})</option>`).join("")}
-            </select>
-            <select id="betGameId">
-              ${state.games.map(g => `<option value="${g.id}">${g.title}</option>`).join("")}
-            </select>
-            <select id="betAmount">
-              <option value="50">+50 очков</option>
-              <option value="100">+100 очков</option>
-              <option value="150">+150 очков</option>
-              <option value="250">+250 очков (макс)</option>
-            </select>
-            <button class="primary" onclick="placeRouletteBet()" ${spinning ? 'disabled' : ''}>Поставить</button>
-          </div>
-          ${activeBets.length ? `
-            <div style="margin-top:10px;">
-              ${activeBets.map(b => {
-                const bg = state.games.find(x => x.id === b.game_id);
-                return `<div class="muted" style="font-size:12px;">• <b>${bg ? bg.title : "Игра #" + b.game_id}</b>: +${b.amount} очк. веса</div>`;
-              }).join("")}
+        ${!isReadOnly ? `
+          <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+            <h3>⚖️ Усилить вес игры в рулетке</h3>
+            <p class="muted" style="margin-bottom:10px;">
+              Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру)
+            </p>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
+              <select id="betTargetPlayer">
+                <option value="${escapeHtml(p.id)}">На себя (${escapeHtml(displayName)})</option>
+                ${rivals.map(r => `<option value="${escapeHtml(r.id)}">На врага (${escapeHtml(cleanNickname(r.name))})</option>`).join("")}
+              </select>
+              <select id="betGameId">
+                ${state.games.map(g => `<option value="${g.id}">${escapeHtml(g.title)}</option>`).join("")}
+              </select>
+              <select id="betAmount">
+                <option value="50">+50 очков</option>
+                <option value="100">+100 очков</option>
+                <option value="150">+150 очков</option>
+                <option value="250">+250 очков (макс)</option>
+              </select>
+              <button class="primary" onclick="placeRouletteBet()" ${spinning ? 'disabled' : ''}>Поставить</button>
             </div>
-          ` : ""}
-        </div>
+            ${activeBets.length ? `
+              <div style="margin-top:10px;">
+                ${activeBets.map(b => {
+                  const bg = state.games.find(x => x.id === b.game_id);
+                  return `<div class="muted" style="font-size:12px;">• <b>${escapeHtml(bg ? bg.title : "Игра #" + b.game_id)}</b>: +${b.amount} очк. веса</div>`;
+                }).join("")}
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
       </div>
     `;
   } else if (p.phase === "playing" && activeGame) {
     stageHtml = `
       <div class="card">
-        <h2>🎮 Текущая игра: ${activeGame.title}</h2>
+        <h2>🎮 Текущая игра: ${escapeHtml(activeGame.title)}</h2>
         <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">
-          ${activeGame.cover_url ? `<img src="${activeGame.cover_url}" alt="${activeGame.title}" class="game-thumb" />` : ""}
+          ${activeGame.cover_url ? `<img src="${escapeHtml(activeGame.cover_url)}" alt="${escapeHtml(activeGame.title)}" class="game-thumb" />` : ""}
           <div class="muted">
             HLTB: <b>${activeGame.hltb_hours || "—"}ч</b> •
             Сложность: <b>${activeGame.difficulty || "—"}/10</b> •
@@ -1432,22 +1555,26 @@ function renderProfile() {
           </div>
         </div>
         <div class="timer" id="liveClock">${fmtSec(p.elapsed_sec)}</div>
-        <div style="display:flex; gap:8px; margin-bottom:12px;">
-          <button class="${p.timer_running ? 'danger' : 'good'}" onclick="togglePlayTimer()">${p.timer_running ? 'Пауза' : 'Старт'}</button>
-          <button onclick="addSimHours(1)">+1ч</button>
-          <button onclick="addSimHours(5)">+5ч</button>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button class="good" onclick="openEndModal('completed')">Пройдено</button>
-          <button class="danger" id="dropBtn" onclick="openEndModal('dropped')" ${p.modifiers.noDrop || p.elapsed_sec < 1800 ? 'disabled' : ''}>Дропнуть</button>
-        </div>
+        ${isReadOnly
+          ? `<p class="muted">Таймер ${p.timer_running ? "идёт" : "на паузе"}.</p>`
+          : `<div style="display:flex; gap:8px; margin-bottom:12px;">
+               <button class="${p.timer_running ? 'danger' : 'good'}" onclick="togglePlayTimer()">${p.timer_running ? 'Пауза' : 'Старт'}</button>
+               <button onclick="addSimHours(1)">+1ч</button>
+               <button onclick="addSimHours(5)">+5ч</button>
+             </div>
+             <div style="display:flex; gap:8px;">
+               <button class="good" onclick="openEndModal('completed')">Пройдено</button>
+               <button class="danger" id="dropBtn" onclick="openEndModal('dropped')" ${p.modifiers.noDrop || p.elapsed_sec < 1800 ? 'disabled' : ''}>Дропнуть</button>
+             </div>`
+        }
       </div>
     `;
   }
 
   document.getElementById("tab-profile").innerHTML = `
+    ${readOnlyBannerHtml}
     <div class="kpi-grid">
-      <div class="kpi"><div class="muted">Игрок</div><div class="num">${p.name}</div></div>
+      <div class="kpi"><div class="muted">Игрок</div><div class="num">${escapeHtml(displayName)}</div></div>
       <div class="kpi"><div class="muted">Очки</div><div class="num">${p.points}</div></div>
       <div class="kpi"><div class="muted">Стрик</div><div class="num">${p.streak}</div></div>
       <div class="kpi"><div class="muted">Свои очки рул.</div><div class="num">${p.own_roulette_pts}</div></div>
@@ -1458,21 +1585,21 @@ function renderProfile() {
       <div>
         <div class="card">
           <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
-          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `<div class="item-row"><div><b>${e.name}</b><div class="muted">${e.desc}</div></div></div>`).join("")}
+          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `<div class="item-row"><div><b>${escapeHtml(e.name)}</b><div class="muted">${escapeHtml(e.desc)}</div></div></div>`).join("")}
         </div>
         <div class="card">
           <h3>😈 Подлянки в инвентаре (${p.traps_inventory.length})</h3>
           ${p.traps_inventory.length === 0 ? '<p class="muted">Подлянок пока нет.</p>' : p.traps_inventory.map(t => `
             <div class="item-row">
-              <div><b>${t.name}</b><div class="muted">${t.desc}</div></div>
-              ${rivals.length > 0 ? `
+              <div><b>${escapeHtml(t.name)}</b><div class="muted">${escapeHtml(t.desc)}</div></div>
+              ${!isReadOnly && rivals.length > 0 ? `
                 <div style="display:flex; gap:6px; align-items:center;">
-                  <select id="trapTarget_${t.uid}" style="width:auto;">
-                    ${rivals.map(r => `<option value="${r.id}">${r.name}</option>`).join("")}
+                  <select id="trapTarget_${escapeHtml(t.uid)}" style="width:auto;">
+                    ${rivals.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(cleanNickname(r.name))}</option>`).join("")}
                   </select>
-                  <button class="danger" onclick="useTrapBtn('${t.uid}', document.getElementById('trapTarget_${t.uid}').value)">Кинуть</button>
+                  <button class="danger" onclick="useTrapBtn('${escapeHtml(t.uid)}', document.getElementById('trapTarget_${escapeHtml(t.uid)}').value)">Кинуть</button>
                 </div>
-              ` : '<span class="muted">Нужен соперник</span>'}
+              ` : (isReadOnly ? '<span class="muted">Только просмотр</span>' : '<span class="muted">Нужен соперник</span>')}
             </div>
           `).join("")}
         </div>
@@ -1488,18 +1615,18 @@ function renderPool() {
       <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
         <div class="search-ac-wrap">
           <input id="gTitle" placeholder="Начни вводить название игры..." autocomplete="off"
-                 value="${draftGameForm.title.replace(/"/g, '&quot;')}"
+                 value="${escapeHtml(draftGameForm.title)}"
                  oninput="handleGameTitleInput(this.value)"
                  onblur="setTimeout(() => { const b = document.getElementById('steamAcDropdown'); if (b) b.classList.remove('open'); }, 180)"
                  required />
           <div id="steamAcDropdown" class="ac-dropdown"></div>
         </div>
-        <select id="gCat" onchange="draftGameForm.cat = this.value">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}" ${String(draftGameForm.cat) === String(id) ? "selected" : ""}>${id}: ${c.name}</option>`).join("")}</select>
-        <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" value="${draftGameForm.hltb}" oninput="draftGameForm.hltb = this.value" required />
-        <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" value="${draftGameForm.year}" oninput="draftGameForm.year = this.value" required />
-        <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" value="${draftGameForm.diff}" oninput="draftGameForm.diff = this.value" required />
-        <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" value="${draftGameForm.rating}" oninput="draftGameForm.rating = this.value" />
-        <input id="gCover" placeholder="Обложка URL (авто из Steam)" value="${draftGameForm.cover.replace(/"/g, '&quot;')}" oninput="draftGameForm.cover = this.value" />
+        <select id="gCat" onchange="draftGameForm.cat = this.value">${Object.entries(CATEGORIES).map(([id, c]) => `<option value="${id}" ${String(draftGameForm.cat) === String(id) ? "selected" : ""}>${id}: ${escapeHtml(c.name)}</option>`).join("")}</select>
+        <input id="gHltb" type="number" step="0.5" placeholder="Часы HLTB" value="${escapeHtml(draftGameForm.hltb)}" oninput="draftGameForm.hltb = this.value" required />
+        <input id="gYear" type="number" min="1980" max="2026" placeholder="Год" value="${escapeHtml(draftGameForm.year)}" oninput="draftGameForm.year = this.value" required />
+        <input id="gDiff" type="number" min="1" max="10" placeholder="Сложность (1-10)" value="${escapeHtml(draftGameForm.diff)}" oninput="draftGameForm.diff = this.value" required />
+        <input id="gRating" type="number" step="0.1" min="0" max="10" placeholder="Оценка (0-10)" value="${escapeHtml(draftGameForm.rating)}" oninput="draftGameForm.rating = this.value" />
+        <input id="gCover" placeholder="Обложка URL (авто из Steam)" value="${escapeHtml(draftGameForm.cover)}" oninput="draftGameForm.cover = this.value" />
         <button type="submit" class="primary">Добавить</button>
       </form>
     </div>
@@ -1521,9 +1648,9 @@ function renderPool() {
           const cid = getGameCategoryId(g);
           return `
             <tr>
-              <td>${g.cover_url ? `<img src="${g.cover_url}" alt="${g.title}" class="game-thumb" />` : '<span class="muted">—</span>'}</td>
-              <td><b>${g.title}</b></td>
-              <td>#${cid} ${CATEGORIES[cid].name}</td>
+              <td>${g.cover_url ? `<img src="${escapeHtml(g.cover_url)}" alt="${escapeHtml(g.title)}" class="game-thumb" />` : '<span class="muted">—</span>'}</td>
+              <td><b>${escapeHtml(g.title)}</b></td>
+              <td>#${cid} ${escapeHtml(CATEGORIES[cid].name)}</td>
               <td>${g.release_year || "—"}</td>
               <td>${g.hltb_hours ? `${g.hltb_hours}ч` : "—"}</td>
               <td><b>${g.difficulty ?? "—"}/10</b></td>
