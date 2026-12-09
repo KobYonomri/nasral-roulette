@@ -615,31 +615,35 @@ const CATEGORIES = {
 const GLOBAL_EVENT_TEMPLATES = [
   { id: "ge_pre2012", name: "Пламя Первого Пепла", desc: "Реликвии эпохи до 2012 года дают +15% душ (после всех бонусов и штрафов).", hoursMin: 48, hoursMax: 72, pctPre2012: 0.15 },
   { id: "ge_post2012", name: "Эпоха Глубокого Сна", desc: "Творения после 2012 года приносят +10% душ.", hoursMin: 48, hoursMax: 72, pctPost2012: 0.10 },
-  { id: "ge_cat_boost", name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ.", hoursMin: 48, hoursMax: 72, pctCategory: 0.10 },
+  { id: "ge_cat_boost", name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ.", hoursMin: 48, hoursMax: 72, pctCategory: 0.10, usesCategoryOfDay: true },
   { id: "ge_short_hltb", name: "Клинок Стремительного Паломника", desc: "Походы с HLTB короче 8 часов приносят дополнительно +7 душ.", hoursMin: 48, hoursMax: 72, shortHltbBonus: 7 },
   { id: "ge_eclipse_invasion", name: "Затмение Тёмных Духов", desc: "Каждому достаётся по 1 вторжению, а белые кубики обращаются в красные (цели выбираются случайно, включая себя).", hoursMin: 48, hoursMax: 72, grantTrapEach: true, whiteToRedRandomTarget: true },
-  { id: "ge_double_white", name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт удвоенный белый кубик.", hoursMin: 48, hoursMax: 72, doubleWhiteReward: true }
+  { id: "ge_double_white", name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт 2 белых кубика вместо 1 (плюс бонусные белые за 20ч и каждые 15ч).", hoursMin: 48, hoursMax: 72, doubleWhiteReward: true }
 ];
 
 const LEGACY_EVENT_RENAME = {
   "Эхо старой школы": { name: "Пламя Первого Пепла", desc: "Реликвии эпохи до 2012 года дают +15% душ (после всех бонусов и штрафов)." },
   "Дыхание новой эпохи": { name: "Эпоха Глубокого Сна", desc: "Творения после 2012 года приносят +10% душ." },
-  "Благосклонность гильдии": { name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ." },
+  "Благосклонность гильдии": { name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ.", usesCategoryOfDay: true },
   "Спринт по короткой тропе": { name: "Клинок Стремительного Паломника", desc: "Походы с HLTB короче 8 часов приносят дополнительно +7 душ." },
   "Затмение вторжений": { name: "Затмение Тёмных Духов", desc: "Каждому достаётся по 1 вторжению, а белые кубики обращаются в красные (цели выбираются случайно, включая себя)." },
-  "Двойной заряд гильдии": { name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт удвоенный белый кубик." }
+  "Двойной заряд гильдии": { name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт 2 белых кубика вместо 1 (плюс бонусные белые за 20ч и каждые 15ч)." }
 };
 
 function normalizeGlobalEvent(ev) {
   if (!ev) return null;
   const catId = ev.categoryId && CATEGORIES[ev.categoryId] ? ev.categoryId : 1;
   const rename = LEGACY_EVENT_RENAME[ev.name];
+  const name = rename ? rename.name : ev.name;
+  const desc = rename ? rename.desc : ev.desc;
+  const usesCategoryOfDay = Boolean(ev.usesCategoryOfDay || rename?.usesCategoryOfDay || name === "Присяга Пути Белых");
   return {
     ...ev,
-    name: rename ? rename.name : ev.name,
-    desc: rename ? rename.desc : ev.desc,
+    name,
+    desc,
     categoryId: catId,
-    categoryName: CATEGORIES[catId].name
+    categoryName: CATEGORIES[catId].name,
+    usesCategoryOfDay
   };
 }
 
@@ -817,6 +821,8 @@ function defaultMods() {
 
 function ensurePlayerShape(pl) {
   const mergedMods = { ...defaultMods(), ...(pl.modifiers || {}) };
+  mergedMods.charged_rolls = Math.max(0, Math.floor(Number(mergedMods.charged_rolls) || 0));
+  mergedMods.trap_rolls = Math.max(0, Math.floor(Number(mergedMods.trap_rolls) || 0));
   const now = Date.now();
   if (!mergedMods.daily_invasions_reset_at || mergedMods.daily_invasions_reset_at <= now) {
     mergedMods.daily_invasions_received = 0;
@@ -825,7 +831,7 @@ function ensurePlayerShape(pl) {
   return {
     ...pl,
     points: pl.points ?? 0,
-    rolls: pl.rolls ?? 3,
+    rolls: Math.max(0, Math.floor(Number(pl.rolls ?? 3) || 0)),
     streak: pl.streak ?? 0,
     phase: pl.phase || "dice",
     elapsed_sec: pl.elapsed_sec ?? 0,
@@ -882,6 +888,7 @@ async function checkDailyGlobalEvent() {
     desc: tpl.desc,
     categoryId: randomCatId,
     categoryName: CATEGORIES[randomCatId].name,
+    usesCategoryOfDay: !!tpl.usesCategoryOfDay,
     pctPre2012: tpl.pctPre2012 || 0,
     pctPost2012: tpl.pctPost2012 || 0,
     pctCategory: tpl.pctCategory || 0,
@@ -1147,7 +1154,6 @@ function evaluatePokerHand(dice5) {
   return { branch: "neg", label: freq[0] === 2 ? "Одна пара" : "Старшая карта" };
 }
 
-// Названия эффектов строго под список иконок
 const FANTASY_EFFECTS = {
   pos: [
     { name: "Маленькая душа", instant: true, desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
@@ -1827,16 +1833,18 @@ function closeEndModal() {
   document.getElementById("endModal").classList.remove("open");
 }
 
-// Обычные кости: спустя 15ч, затем каждые 10ч
+// Обычные кости за время: спустя 15ч, затем каждые 10ч (целые числа)
 function calcTimeNormalDice(hours) {
-  if (hours < 15) return 0;
-  return 1 + Math.floor((hours - 15) / 10);
+  const h = Math.max(0, Number(hours) || 0);
+  if (h < 15) return 0;
+  return 1 + Math.floor((h - 15) / 10);
 }
 
-// Белые кости: спустя 20ч, затем каждые 15ч
+// Белые кости за время: спустя 20ч, затем каждые 15ч (целые числа)
 function calcTimeWhiteDice(hours) {
-  if (hours < 20) return 0;
-  return 1 + Math.floor((hours - 20) / 15);
+  const h = Math.max(0, Number(hours) || 0);
+  if (h < 20) return 0;
+  return 1 + Math.floor((h - 20) / 15);
 }
 
 async function confirmEndGame() {
@@ -1913,13 +1921,15 @@ async function confirmEndGame() {
     const timeNorm = calcTimeNormalDice(actualHours);
     const timeWhite = calcTimeWhiteDice(actualHours);
 
-    p.rolls += 1 + timeNorm;
-    notes.push(`+${1 + timeNorm} обычн.`);
+    const normGain = 1 + timeNorm;
+    p.rolls = Math.max(0, Math.floor((p.rolls || 0) + normGain));
+    notes.push(`+${normGain} обычн.`);
 
     if (!p.modifiers.skip_charged_next_win) {
-      const whiteGain = (activeEv?.doubleWhiteReward ? 2 : 1) + timeWhite;
-      p.modifiers.charged_rolls += whiteGain;
-      notes.push(`+${whiteGain} бел. куб.`);
+      const completionWhite = activeEv?.doubleWhiteReward ? 2 : 1;
+      const whiteGain = completionWhite + timeWhite;
+      p.modifiers.charged_rolls = Math.max(0, Math.floor((p.modifiers.charged_rolls || 0) + whiteGain));
+      notes.push(`+${whiteGain} бел. куб. (${completionWhite} за прохождение${timeWhite > 0 ? ` + ${timeWhite} за время` : ""})`);
     } else {
       notes.push("Без белых кубов");
     }
@@ -1927,7 +1937,7 @@ async function confirmEndGame() {
     const nextNoDropStreak = (p.modifiers.no_drop_streak || 0) + 1;
     if (nextNoDropStreak >= 3) {
       p.modifiers.no_drop_streak = 0;
-      p.modifiers.trap_rolls = (p.modifiers.trap_rolls || 0) + 3;
+      p.modifiers.trap_rolls = Math.max(0, Math.floor((p.modifiers.trap_rolls || 0) + 3));
       notes.push("3 игры без дропов: +3 красных куба!");
     } else {
       p.modifiers.no_drop_streak = nextNoDropStreak;
@@ -1941,8 +1951,9 @@ async function confirmEndGame() {
     p.modifiers.no_drop_streak = 0;
 
     const timeNorm = calcTimeNormalDice(actualHours);
-    p.rolls += 1 + timeNorm;
-    notes.push(`+${1 + timeNorm} обычн.`);
+    const normGain = 1 + timeNorm;
+    p.rolls = Math.max(0, Math.floor((p.rolls || 0) + normGain));
+    notes.push(`+${normGain} обычн.`);
   }
 
   p.own_roulette_pts = 500;
@@ -1965,8 +1976,8 @@ async function confirmEndGame() {
     created_at: new Date().toISOString()
   });
 
-  const keepCharged = p.modifiers.charged_rolls;
-  const keepTraps = p.modifiers.trap_rolls;
+  const keepCharged = Math.max(0, Math.floor(p.modifiers.charged_rolls || 0));
+  const keepTraps = Math.max(0, Math.floor(p.modifiers.trap_rolls || 0));
   const keepStreak = p.modifiers.no_drop_streak;
   const keepInvCount = p.modifiers.daily_invasions_received;
   const keepInvReset = p.modifiers.daily_invasions_reset_at;
@@ -2308,12 +2319,13 @@ function renderGlobalEventBanner() {
     return;
   }
   const remHours = Math.max(1, Math.ceil((ev.expires_at - Date.now()) / 3600000));
+  const showLoc = ev.usesCategoryOfDay && ev.categoryName;
   bar.innerHTML = `
     <div class="global-banner">
       <div>
         <span class="badge special">Глобальное событие</span>
         <b style="margin-left:6px; color:var(--gold-bright);">${escapeHtml(ev.name)}</b>
-        ${ev.categoryName ? `<span class="muted"> • Локация дня: ${escapeHtml(ev.categoryName)}</span>` : ""}
+        ${showLoc ? `<span class="muted"> • Локация дня: ${escapeHtml(ev.categoryName)}</span>` : ""}
         <div class="muted" style="margin-top:3px;">${escapeHtml(ev.desc)}</div>
       </div>
       <div class="badge neutral">Осталось ~${remHours}ч</div>
@@ -2504,12 +2516,13 @@ function renderProfile() {
   const activeGame = getCurrentActiveGame(p);
   const displayName = cleanNickname(p.name);
 
-  const whiteCount = p.modifiers.charged_rolls || 0;
-  const redCount = p.modifiers.trap_rolls || 0;
+  const normalCount = Math.max(0, Math.floor(Number(p.rolls) || 0));
+  const whiteCount = Math.max(0, Math.floor(Number(p.modifiers.charged_rolls) || 0));
+  const redCount = Math.max(0, Math.floor(Number(p.modifiers.trap_rolls) || 0));
   const activeInvCount = getActiveInvasionsCount(p);
   const dailyInvCap = getDailyInvasionCap(p);
   const mustAcceptEffect = !!p.last_dice?.pendingAccept;
-  const hasAnyRollsLeft = (p.rolls > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
+  const hasAnyRollsLeft = (normalCount > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
 
   const readOnlyBannerHtml = isReadOnly
     ? `<div class="readonly-banner">
@@ -2553,7 +2566,7 @@ function renderProfile() {
         ${isReadOnly
           ? `<p class="muted">Этап броска костей у игрока ${escapeHtml(displayName)}.</p>`
           : `<div style="display:flex; gap:8px; flex-wrap:wrap;">
-               <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Обычный (${p.rolls})</button>
+               <button class="primary" onclick="rollSixDiceMode('normal')" ${normalCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Обычный (${normalCount})</button>
                <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
                <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Красный куб (${redCount})</button>
                <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>К колесу ➔</button>
@@ -2679,7 +2692,7 @@ function renderProfile() {
           </div>
           <div class="kpi">
             ${renderSlotIcon(DS_ASSETS.slotIcons.normalDice, "🎲")}
-            <div><div class="muted">Обычные</div><div class="num">${p.rolls}</div></div>
+            <div><div class="muted">Обычные</div><div class="num">${normalCount}</div></div>
           </div>
           <div class="kpi">
             ${renderSlotIcon(DS_ASSETS.slotIcons.whiteDice, "✦")}
