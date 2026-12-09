@@ -169,20 +169,21 @@
       text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
     }
 
-    .ds-punished-banner {
-      margin-bottom: 14px;
-      padding: 14px 18px;
-      border-radius: 6px;
+    .ds-punished-modal {
+      max-width: 520px;
       text-align: center;
-      background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(127,29,29,0.55) 50%, rgba(0,0,0,0) 100%);
-      border-top: 1px solid rgba(248, 113, 113, 0.45);
-      border-bottom: 1px solid rgba(248, 113, 113, 0.45);
+      background: linear-gradient(180deg, rgba(35, 12, 12, 0.97), rgba(14, 11, 10, 0.98));
+      border-color: rgba(248, 113, 113, 0.75);
+      box-shadow: 0 0 42px rgba(220, 38, 38, 0.35);
+    }
+    .ds-punished-title {
       font-family: 'Cinzel', Georgia, serif;
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 800;
       letter-spacing: 0.14em;
       color: #fca5a5;
-      text-shadow: 0 2px 14px rgba(220, 38, 38, 0.75);
+      text-shadow: 0 2px 16px rgba(220, 38, 38, 0.85);
+      margin: 10px 0 18px;
     }
 
     .card {
@@ -215,10 +216,10 @@
     .icon-slot img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
 
     .effect-icon-slot {
-      width: 44px; height: 44px; border-radius: 6px;
+      width: 48px; height: 48px; border-radius: 6px;
       border: 1px solid var(--border); background: #120f0d;
       display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; font-size: 18px; color: var(--gold-bright);
+      flex-shrink: 0; font-size: 20px; color: var(--gold-bright);
     }
     .effect-icon-slot img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
 
@@ -359,7 +360,7 @@
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
 
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none;
       align-items: center; justify-content: center; z-index: 60; padding: 16px;
     }
     .modal-bg.open { display: flex; }
@@ -431,6 +432,16 @@
   <div id="tab-pool" style="display:none;"></div>
 </div>
 
+<!-- МОДАЛКА ЭФФЕКТА БРОСКА (ПЕРЕКРЫВАЕТ ЭКРАН ДО НАЖАТИЯ "ПРИНЯТЬ") -->
+<div class="modal-bg" id="diceEffectModal">
+  <div class="modal" id="diceEffectModalBody"></div>
+</div>
+
+<!-- МОДАЛКА ВТОРЖЕНИЯ ("ХОЗЯИН УГЛЕЙ НАКАЗАН" + "ОК") -->
+<div class="modal-bg" id="punishedModal">
+  <div class="modal ds-punished-modal" id="punishedModalBody"></div>
+</div>
+
 <!-- МОДАЛКА ВХОДА / РЕГИСТРАЦИИ -->
 <div class="modal-bg" id="authModal">
   <div class="modal">
@@ -481,7 +492,7 @@
 <script>
 const DS_ASSETS = {
   bonfire: "./assets/bonfire.gif",
-  punishedBannerImg: "", // при желании можно указать путь к картинке/гифке надписи
+  punishedBannerImg: "",
   portraits: [
     "./assets/portraits/player-1.png",
     "./assets/portraits/player-2.png",
@@ -753,6 +764,7 @@ function ensurePlayerShape(pl) {
     timer_running: !!pl.timer_running,
     own_roulette_pts: pl.own_roulette_pts ?? 0,
     enemy_roulette_pts: pl.enemy_roulette_pts ?? 0,
+    last_dice: pl.last_dice || null,
     modifiers: mergedMods,
     active_effects: Array.isArray(pl.active_effects) ? pl.active_effects : [],
     traps_inventory: Array.isArray(pl.traps_inventory) ? pl.traps_inventory : [],
@@ -1236,6 +1248,11 @@ function toggleTrapPicker(uid) {
   render();
 }
 
+function closePunishedModal() {
+  punishedBannerText = "";
+  render();
+}
+
 async function useTrapBtn(uid, targetPlayerId) {
   const p = getMyPlayer();
   if (!p || !sb) return;
@@ -1243,7 +1260,7 @@ async function useTrapBtn(uid, targetPlayerId) {
   if (!target || isTargetInvasionCapped(target)) return;
 
   openTrapPickerUid = null;
-  const { data, error } = await sb.rpc("apply_trap_to_player", {
+  const { error } = await sb.rpc("apply_trap_to_player", {
     p_trap_uid: uid,
     p_target_player_id: targetPlayerId
   });
@@ -1269,14 +1286,14 @@ async function useTrapBtn(uid, targetPlayerId) {
 
 async function acceptDiceEffectCard() {
   const p = getMyPlayer();
-  if (!p || !p.last_dice) return;
+  if (!p) return;
   p.last_dice = null;
   await persistPlayer(p);
 }
 
 async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
-  if (!p || rollingStep !== 0) return;
+  if (!p || rollingStep !== 0 || p.last_dice) return;
 
   const activeEv = getActiveGlobalEvent();
   if (mode === "charged" && activeEv?.whiteToRedRandomTarget) {
@@ -1332,7 +1349,8 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
       title: "Судьба решает...",
       desc: "",
       summary: "",
-      badgeKind: "neutral"
+      badgeKind: "neutral",
+      pendingAccept: false
     };
     render();
 
@@ -1379,7 +1397,8 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         title,
         desc,
         summary,
-        badgeKind
+        badgeKind,
+        pendingAccept: true
       };
       rollingStep = 0;
       await persistPlayer(p);
@@ -1439,7 +1458,7 @@ async function fetchOraclePool() {
 
 async function moveToWheel() {
   const p = getMyPlayer();
-  if (!p) return;
+  if (!p || p.last_dice?.pendingAccept) return;
   p.modifiers.exchange_offer_pending = false;
   p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
@@ -1974,6 +1993,42 @@ async function fetchHltbHours(gameTitle, fallbackHours) {
   return fallbackHours;
 }
 
+async function searchGamesCatalog(q) {
+  const rawgKey = (cfg.rawgApiKey || "").trim();
+  if (rawgKey) {
+    const url = `https://api.rawg.io/api/games?search=${encodeURIComponent(q)}&page_size=6&key=${encodeURIComponent(rawgKey)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`RAWG HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data?.results) ? data.results.slice(0, 6) : [];
+    return list.map(it => ({
+      name: it.name,
+      released: it.released || "",
+      rating5: it.rating || null,
+      cover: it.background_image || "",
+      genres: it.genres || [],
+      tags: it.tags || []
+    }));
+  }
+
+  // Запасной бесплатный поиск без ключа (CheapShark), если ключ RAWG ещё не указан в config.js
+  const csUrl = `https://www.cheapshark.com/api/1.0/games?title=${encodeURIComponent(q)}&limit=6`;
+  const csRes = await fetch(csUrl);
+  if (!csRes.ok) throw new Error(`Catalog HTTP ${csRes.status}`);
+  const csList = await csRes.json();
+  return (Array.isArray(csList) ? csList.slice(0, 6) : []).map(it => {
+    const score10 = it.steamRatingPercent ? +(parseFloat(it.steamRatingPercent) / 10).toFixed(1) : null;
+    return {
+      name: it.external,
+      released: "",
+      rating5: score10 ? +(score10 / 2).toFixed(1) : null,
+      cover: it.thumb || "",
+      genres: [],
+      tags: []
+    };
+  });
+}
+
 function handleGameTitleInput(val) {
   draftGameForm.title = val;
   clearTimeout(acTimer);
@@ -1986,29 +2041,24 @@ function handleGameTitleInput(val) {
     return;
   }
   box.classList.add("open");
-  box.innerHTML = `<div class="ac-status">Поиск в RAWG...</div>`;
+  box.innerHTML = `<div class="ac-status">Поиск игры...</div>`;
 
   acTimer = setTimeout(async () => {
     try {
-      const rawgKey = cfg.rawgApiKey ? `&key=${encodeURIComponent(cfg.rawgApiKey)}` : "";
-      const url = `https://api.rawg.io/api/games?search=${encodeURIComponent(q)}&page_size=6${rawgKey}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const items = Array.isArray(data?.results) ? data.results.slice(0, 6) : [];
+      const items = await searchGamesCatalog(q);
       acResults = items;
 
       if (!items.length) {
-        box.innerHTML = `<div class="ac-status">Ничего не найдено — можно заполнить поля вручную.</div>`;
+        box.innerHTML = `<div class="ac-status">Ничего не найдено — заполни поля вручную.</div>`;
         return;
       }
 
       box.innerHTML = items.map((it, idx) => {
         const yr = it.released ? it.released.slice(0, 4) : "";
-        const rat = it.rating ? `★ ${it.rating}/5` : "";
+        const rat = it.rating5 ? `★ ${it.rating5}/5` : "";
         return `
           <div class="ac-item" onmousedown="selectRawgAutocomplete(${idx})">
-            <img src="${escapeHtml(it.background_image || "")}" alt="" />
+            <img src="${escapeHtml(it.cover || "")}" alt="" onerror="this.style.display='none'" />
             <div style="min-width:0;">
               <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
               <div class="muted" style="font-size:11px;">${yr ? `${yr} • ` : ""}${rat}</div>
@@ -2029,10 +2079,10 @@ async function selectRawgAutocomplete(idx) {
   if (!item) return;
 
   const catId = mapRawgGenresToCategory(item.genres || [], item.tags || []);
-  const rating10 = item.rating ? +(parseFloat(item.rating) * 2).toFixed(1) : null;
+  const rating10 = item.rating5 ? +(parseFloat(item.rating5) * 2).toFixed(1) : null;
   const diffAuto = estimateDifficultyFromData(catId, item.genres || [], item.tags || [], rating10);
   const yearVal = item.released ? item.released.slice(0, 4) : "";
-  const coverVal = item.background_image || "";
+  const coverVal = item.cover || "";
   const hltbFallback = estimateHltbFromCategory(catId, item.genres || []);
 
   draftGameForm.title = item.name;
@@ -2152,6 +2202,45 @@ function renderGlobalEventBanner() {
   `;
 }
 
+function renderOverlays() {
+  const me = getMyPlayer();
+  const effectModal = document.getElementById("diceEffectModal");
+  const effectBody = document.getElementById("diceEffectModalBody");
+  const ld = me && !state.inspectedPlayerId ? me.last_dice : null;
+
+  if (ld && rollingStep === 0 && ld.pendingAccept && ld.title && ld.title !== "Судьба решает...") {
+    effectBody.innerHTML = `
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+        ${getEffectIconHtml(ld.title, "✦")}
+        <div style="min-width:0;">
+          <span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span>
+          <div style="font-weight:700; margin-top:4px; color:var(--gold-bright);">${escapeHtml(ld.summary || ld.desc || "")}</div>
+          ${ld.desc && ld.summary !== ld.desc ? `<div class="muted" style="margin-top:3px;">${escapeHtml(ld.desc)}</div>` : ""}
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" class="good" onclick="acceptDiceEffectCard()">Принять</button>
+      </div>
+    `;
+    effectModal.classList.add("open");
+  } else {
+    effectModal.classList.remove("open");
+  }
+
+  const punishedModal = document.getElementById("punishedModal");
+  const punishedBody = document.getElementById("punishedModalBody");
+  if (punishedBannerText) {
+    punishedBody.innerHTML = `
+      ${DS_ASSETS.punishedBannerImg ? `<div><img src="${escapeHtml(DS_ASSETS.punishedBannerImg)}" alt="" style="max-height:72px; margin-bottom:8px;" /></div>` : ""}
+      <div class="ds-punished-title">${escapeHtml(punishedBannerText)}</div>
+      <button type="button" class="primary" onclick="closePunishedModal()">ОК</button>
+    `;
+    punishedModal.classList.add("open");
+  } else {
+    punishedModal.classList.remove("open");
+  }
+}
+
 function render() {
   try {
     if (state.tab === "pool") syncDraftFromInputs();
@@ -2176,6 +2265,7 @@ function render() {
     if (state.tab === "board") renderBoard();
     if (state.tab === "profile") renderProfile();
     if (state.tab === "pool") renderPool();
+    renderOverlays();
   } catch (e) {
     showErr("Ошибка рендера: " + e.message);
   }
@@ -2299,6 +2389,7 @@ function renderProfile() {
   const redCount = p.modifiers.trap_rolls || 0;
   const activeInvCount = getActiveInvasionsCount(p);
   const dailyInvCap = getDailyInvasionCap(p);
+  const mustAcceptEffect = !!p.last_dice?.pendingAccept;
   const hasAnyRollsLeft = (p.rolls > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
 
   const readOnlyBannerHtml = isReadOnly
@@ -2308,18 +2399,10 @@ function renderProfile() {
        </div>`
     : "";
 
-  const punishedBannerHtml = punishedBannerText
-    ? `<div class="ds-punished-banner">
-         ${DS_ASSETS.punishedBannerImg ? `<div><img src="${escapeHtml(DS_ASSETS.punishedBannerImg)}" alt="" style="max-height:56px; margin-bottom:6px;" /></div>` : ""}
-         ${escapeHtml(punishedBannerText)}
-       </div>`
-    : "";
-
   let stageHtml = "";
   if (p.phase === "dice") {
     const ld = p.last_dice;
     const pokerDice = ld?.poker5 || ["?", "?", "?", "?", "?"];
-    const showResultCard = ld && rollingStep === 0 && ld.title !== "Судьба решает...";
 
     stageHtml = `
       <div class="card">
@@ -2338,19 +2421,6 @@ function renderProfile() {
           </div>
         ` : ""}
 
-        ${showResultCard ? `
-          <div class="item-row" style="margin-bottom:12px;">
-            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-              ${getEffectIconHtml(ld.title, "✦")}
-              <div style="min-width:0;">
-                <span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span>
-                <div class="muted" style="margin-top:4px;">${escapeHtml(ld.summary || ld.desc || "")}</div>
-              </div>
-            </div>
-            ${!isReadOnly ? `<button type="button" class="good" onclick="acceptDiceEffectCard()">Принять</button>` : ""}
-          </div>
-        ` : ""}
-
         ${!isReadOnly && p.modifiers.exchange_offer_pending && whiteCount > 0 ? `
           <div class="item-row" style="border-color:var(--good); margin-bottom:12px;">
             <div><b>Алхимический размен: отдать 1 белый кубик и получить 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
@@ -2364,10 +2434,10 @@ function renderProfile() {
         ${isReadOnly
           ? `<p class="muted">Этап броска костей у игрока ${escapeHtml(displayName)}.</p>`
           : `<div style="display:flex; gap:8px; flex-wrap:wrap;">
-               <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Обычный (${p.rolls})</button>
-               <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
-               <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Красный куб (${redCount})</button>
-               <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 ? 'disabled' : ''}>К колесу ➔</button>
+               <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Обычный (${p.rolls})</button>
+               <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
+               <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Красный куб (${redCount})</button>
+               <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>К колесу ➔</button>
              </div>`
         }
       </div>
@@ -2477,7 +2547,6 @@ function renderProfile() {
 
   document.getElementById("tab-profile").innerHTML = `
     ${readOnlyBannerHtml}
-    ${punishedBannerHtml}
     <div class="profile-ds-layout">
       <div>
         ${renderFramelessCharacterAndBonfire(p, pIdx)}
@@ -2586,7 +2655,7 @@ function renderProfile() {
 function renderPool() {
   document.getElementById("tab-pool").innerHTML = `
     <div class="card">
-      <h2>➕ Добавить игру (автопоиск RAWG + автоподбор категории, года, рейтинга и сложности)</h2>
+      <h2>➕ Добавить игру (автопоиск + автоподбор категории, года, рейтинга и сложности)</h2>
       <form onsubmit="addGameForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
         <div class="search-ac-wrap">
           <input id="gTitle" placeholder="Начни вводить название игры..." autocomplete="off"
