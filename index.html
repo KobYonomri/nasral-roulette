@@ -113,7 +113,7 @@
     .wheel-wrap { display: flex; flex-direction: column; align-items: center; }
     .pointer-readout {
       background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-      padding: 6px 14px; margin-bottom: 10px; font-size: 13px; font-weight: 700;
+      padding: 6px 16px; margin-bottom: 10px; font-size: 14px; font-weight: 700;
       min-height: 34px; display: flex; align-items: center; justify-content: center;
       text-align: center; max-width: 100%;
     }
@@ -462,6 +462,31 @@ function getSeriesInfo(game) {
   return { key: "single_" + normTitle + "_" + (game.id || ""), order: game.release_year || 9999 };
 }
 
+// Сбалансированная формула расчёта базовых очков с учётом HLTB и реального времени
+function hoursToCurvePoints(hours) {
+  const h = Math.max(0.5, hours);
+  const seg1 = Math.min(20, h) * 5.5;
+  const seg2 = Math.max(0, Math.min(15, h - 20)) * 3.5;
+  const seg3 = Math.max(0, h - 35) * 2.0;
+  return seg1 + seg2 + seg3;
+}
+
+function calcBasePoints(actualHours, hltbHours) {
+  const hltb = Math.max(1, parseFloat(hltbHours) || 10);
+  const actual = actualHours != null && actualHours > 0 ? parseFloat(actualHours) : hltb;
+
+  if (actual < hltb) {
+    // Быстрее HLTB: средневзвешенное (чтобы быстрый финиш в длинной игре не давал 20 очков, но и не 250)
+    const refHours = actual * 0.65 + hltb * 0.35;
+    return Math.max(15, Math.round(hoursToCurvePoints(refHours)));
+  }
+
+  // В срок или дольше HLTB: основа по HLTB + небольшой убывающий хвост за пересиженные часы (макс +12)
+  const overtime = Math.max(0, actual - hltb);
+  const overtimeBonus = Math.min(12, overtime * 0.35);
+  return Math.max(15, Math.round(hoursToCurvePoints(hltb) + overtimeBonus));
+}
+
 function defaultMods() {
   return {
     charged_rolls: 0,
@@ -766,6 +791,11 @@ setInterval(() => {
     me.last_tick = now;
     const el = document.getElementById("liveClock");
     if (el) el.textContent = fmtSec(me.elapsed_sec);
+    const baseEl = document.getElementById("liveBasePts");
+    const ag = getCurrentActiveGame(me);
+    if (baseEl && ag) {
+      baseEl.textContent = calcBasePoints(me.elapsed_sec / 3600, ag.hltb_hours);
+    }
     const dropBtn = document.getElementById("dropBtn");
     if (dropBtn) dropBtn.disabled = me.modifiers.noDrop || me.elapsed_sec < DROP_MIN_SEC;
   }
@@ -858,6 +888,14 @@ const FANTASY_EFFECTS = {
       p.modifiers.charged_rolls += 1;
       p.modifiers.next_normal_not_positive = true;
       return "+1 заряженный; след. обычный — только нейтр./нег.";
+    }},
+    { name: "Алхимический размен", isChargedExchange: true, desc: "Можно сразу отказаться от 1 заряженного броска (если есть) и получить 3 обычных, либо перебросить этот обычный бросок.", apply: (p) => {
+      if ((p.modifiers.charged_rolls || 0) > 0) {
+        p.modifiers.exchange_offer_pending = true;
+        return "Доступен обмен: 1 заряженный ➔ 3 обычных (или переброс).";
+      }
+      p.rolls += 1;
+      return "Заряженных бросков нет — обычный бросок возвращён для переброса.";
     }}
   ],
   neg: [
@@ -927,7 +965,7 @@ async function useTrapBtn(uid, targetPlayerId) {
   await reloadAll();
 }
 
-async function rollDiceByType(rollType = "normal") {
+async function rollDiceByType(rollType = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
   if (!p || rolling) return;
 
@@ -936,15 +974,21 @@ async function rollDiceByType(rollType = "normal") {
     rollType = "trap";
   }
 
-  if (rollType === "normal" && p.rolls <= 0) return;
-  if (rollType === "charged" && p.modifiers.charged_rolls <= 0) return;
-  if (rollType === "trap" && p.modifiers.trap_rolls <= 0) return;
+  if (!isFreeReroll) {
+    if (rollType === "normal" && p.rolls <= 0) return;
+    if (rollType === "charged" && p.modifiers.charged_rolls <= 0) return;
+    if (rollType === "trap" && p.modifiers.trap_rolls <= 0) return;
+  }
 
   rolling = true;
-  if (rollType === "normal") p.rolls -= 1;
-  if (rollType === "charged") p.modifiers.charged_rolls -= 1;
-  if (rollType === "trap") p.modifiers.trap_rolls -= 1;
-  if (p.modifiers.rollTax) p.points -= 1;
+  p.modifiers.exchange_offer_pending = false;
+
+  if (!isFreeReroll) {
+    if (rollType === "normal") p.rolls -= 1;
+    if (rollType === "charged") p.modifiers.charged_rolls -= 1;
+    if (rollType === "trap") p.modifiers.trap_rolls -= 1;
+    if (p.modifiers.rollTax) p.points -= 1;
+  }
   render();
 
   setTimeout(async () => {
@@ -1004,33 +1048,30 @@ async function rollDiceByType(rollType = "normal") {
       }
     }
 
-    if (rollType === "charged" && p.modifiers.charged_rolls >= 0) {
-      p.modifiers.exchange_offer_pending = true;
-    }
-
     p.last_dice = { d1, d2, d3, rollType, badgeKind, title, desc, summary };
     rolling = false;
     await persistPlayer(p);
   }, 550);
 }
 
+// Согласиться на обмен: -1 заряженный бросок, +3 обычных
 async function acceptChargedExchange() {
   const p = getMyPlayer();
   if (!p || !p.modifiers.exchange_offer_pending) return;
   p.modifiers.exchange_offer_pending = false;
-  p.rolls += 3;
+  if ((p.modifiers.charged_rolls || 0) > 0) {
+    p.modifiers.charged_rolls -= 1;
+    p.rolls += 3;
+  }
   await persistPlayer(p);
 }
 
+// Отказаться от обмена и просто перебросить этот же обычный бросок
 async function declineChargedExchange() {
   const p = getMyPlayer();
   if (!p) return;
   p.modifiers.exchange_offer_pending = false;
-  if (p.modifiers.charged_rolls > 0) {
-    await rollDiceByType("charged");
-  } else {
-    await persistPlayer(p);
-  }
+  await rollDiceByType("normal", true);
 }
 
 async function fetchOraclePool() {
@@ -1059,13 +1100,13 @@ async function fetchOraclePool() {
 async function moveToWheel() {
   const p = getMyPlayer();
   if (!p) return;
+  p.modifiers.exchange_offer_pending = false;
   p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
   await persistPlayer(p);
 }
 
 function getWheelItems(p) {
-  // Если выпало «Вмешательство Оракула», крутим отдельное мини-колесо случайных игр
   if (p.modifiers.oracleMiniWheelActive) {
     const oraclePool = (p.modifiers.aiOracleGames && p.modifiers.aiOracleGames.length)
       ? p.modifiers.aiOracleGames
@@ -1133,7 +1174,6 @@ function getWheelItems(p) {
   return items;
 }
 
-// Вычисление сектора, который в данный момент находится строго под верхней стрелкой (0 deg)
 function getItemUnderPointer(items, deg) {
   if (!items || !items.length) return null;
   const total = items.reduce((s, x) => s + x.weight, 0);
@@ -1271,13 +1311,11 @@ function spinWheelAction() {
       spinning = false;
       const chosenItem = items[idx];
 
-      // Неиспользованные очки рулетки сгорают при крутке колеса на ход
       if (!isMini) {
         p.own_roulette_pts = 0;
         p.enemy_roulette_pts = 0;
       }
 
-      // Если выпало «Вмешательство Оракула» — загружаем случайный пул и запускаем мини-колесо
       if (chosenItem.isOracleTrigger) {
         fetchOraclePool().then(async (poolGames) => {
           p.modifiers.aiOracleGames = poolGames;
@@ -1351,8 +1389,10 @@ function openEndModal(mode) {
   if (!p) return;
   const g = getCurrentActiveGame(p);
   if (!g) return;
+  const actualH = p.elapsed_sec / 3600;
+  const estBase = calcBasePoints(actualH, g.hltb_hours);
   document.getElementById("endModalTitle").textContent = mode === "completed" ? `Завершение: ${g.title}` : `Дроп игры: ${g.title}`;
-  document.getElementById("endModalSub").textContent = `Время: ${(p.elapsed_sec / 3600).toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Год: ${g.release_year || "—"} • Сложность: ${g.difficulty || "—"}/10`;
+  document.getElementById("endModalSub").textContent = `Время: ${actualH.toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Расчётная база: ${estBase} очк.`;
   document.getElementById("endModal").classList.add("open");
 }
 
@@ -1376,7 +1416,7 @@ async function confirmEndGame() {
   const review = document.getElementById("endReview").value.trim();
   const actualHours = Math.max(0.1, +(p.elapsed_sec / 3600).toFixed(2));
   const hltbHours = parseFloat(g.hltb_hours) || 10;
-  const basePts = Math.round(hltbHours * 5);
+  const basePts = calcBasePoints(actualHours, hltbHours);
   const activeEv = getActiveGlobalEvent();
   const notes = [];
 
@@ -1457,8 +1497,9 @@ async function confirmEndGame() {
       notes.push("Стрик 3 без дропов: +3 подлянки!");
     }
   } else {
-    delta = -Math.round(basePts * (p.modifiers.dropPct ?? 0.5));
-    notes.push(`Дроп (${Math.round((p.modifiers.dropPct ?? 0.5) * 100)}% от базы)`);
+    const fullGameBase = calcBasePoints(hltbHours, hltbHours);
+    delta = -Math.round(fullGameBase * (p.modifiers.dropPct ?? 0.5));
+    notes.push(`Дроп (${Math.round((p.modifiers.dropPct ?? 0.5) * 100)}% от базы ${fullGameBase})`);
     p.points += delta;
     p.streak = 0;
     p.modifiers.no_drop_streak = 0;
@@ -1468,7 +1509,6 @@ async function confirmEndGame() {
     notes.push(`+${1 + longBonus} обычн.`);
   }
 
-  // Начисляем 500 очков рулетки на следующий ход (действуют только до следующей рулетки!)
   p.own_roulette_pts = 500;
   p.enemy_roulette_pts = 500;
 
@@ -1485,7 +1525,7 @@ async function confirmEndGame() {
     review,
     points_delta: delta,
     base_points: basePts,
-    effects_summary: notes.join(" • ") || "Стандартный расчёт",
+    effects_summary: notes.join(" • ") || `База: ${basePts}`,
     created_at: new Date().toISOString()
   });
 
@@ -1908,9 +1948,9 @@ function renderProfile() {
           <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d3 : '?'}</div></div>
         </div>
         ${ld ? `<div class="item-row" style="margin-bottom:12px;"><div><span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span><div class="muted" style="margin-top:4px;">${escapeHtml(ld.summary)}</div></div></div>` : ""}
-        ${!isReadOnly && p.modifiers.exchange_offer_pending ? `
+        ${!isReadOnly && p.modifiers.exchange_offer_pending && chargedCount > 0 ? `
           <div class="item-row" style="border-color:var(--good); margin-bottom:12px;">
-            <div><b>Обменять заряженный бросок на 3 обычных?</b><div class="muted">Можно согласиться или отказаться и перебросить.</div></div>
+            <div><b>Алхимический размен: обменять 1 заряженный бросок на 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
             <div style="display:flex; gap:6px;">
               <button class="good" onclick="acceptChargedExchange()">Обменять (3 обычн.)</button>
               <button onclick="declineChargedExchange()">Перебросить</button>
@@ -1943,7 +1983,6 @@ function renderProfile() {
         ${isMini ? `<p class="muted" style="margin-bottom:10px;">Выпало <b>Вмешательство Оракула</b>! Теперь мини-колесо выберет случайную игру из 22 кандидатов.</p>` : ""}
         <div class="wheel-wrap">
           <div class="pointer-readout">
-            <span class="muted" style="margin-right:6px;">Под стрелкой:</span>
             <span id="wheelPointerLabel">${escapeHtml(currentUnder ? currentUnder.game.title : "—")}</span>
           </div>
           <div class="pointer"></div>
@@ -1993,6 +2032,7 @@ function renderProfile() {
       </div>
     `;
   } else if (p.phase === "playing" && activeGame) {
+    const estBasePts = calcBasePoints(p.elapsed_sec > 0 ? p.elapsed_sec / 3600 : activeGame.hltb_hours, activeGame.hltb_hours);
     stageHtml = `
       <div class="card">
         <h2>🎮 Текущая игра: ${escapeHtml(activeGame.title)}</h2>
@@ -2002,7 +2042,8 @@ function renderProfile() {
             HLTB: <b>${activeGame.hltb_hours || "—"}ч</b> •
             Сложность: <b>${activeGame.difficulty || "—"}/10</b> •
             Оценка: <b>${activeGame.rating != null ? activeGame.rating : "—"}</b> •
-            Год: <b>${activeGame.release_year || "—"}</b>
+            Год: <b>${activeGame.release_year || "—"}</b> •
+            <span style="color:#86efac;">Базово: <b>+<span id="liveBasePts">${estBasePts}</span> очк.</b></span>
           </div>
         </div>
         <div class="timer" id="liveClock">${fmtSec(p.elapsed_sec)}</div>
