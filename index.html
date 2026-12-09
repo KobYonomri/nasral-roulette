@@ -12,8 +12,8 @@
   <style>
     :root {
       --bg: #090807;
-      --panel: rgba(18, 16, 14, 0.9);
-      --panel-2: rgba(28, 24, 20, 0.92);
+      --panel: rgba(16, 14, 12, 0.86);
+      --panel-2: rgba(25, 21, 18, 0.9);
       --border: #4a3c28;
       --gold: #c5a059;
       --gold-bright: #e3c17a;
@@ -28,24 +28,43 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background-color: var(--bg);
-      background-image:
-        linear-gradient(to bottom, rgba(9, 8, 7, 0.72), rgba(9, 8, 7, 0.88)),
-        url("./assets/bg-ds.gif");
-      background-size: cover;
-      background-position: center;
-      background-attachment: fixed;
       color: var(--text);
       font-family: 'Inter', system-ui, sans-serif;
       min-height: 100vh;
       padding-bottom: 56px;
+      position: relative;
+      overflow-x: hidden;
     }
     h1, h2, h3, .brand {
       font-family: 'Cinzel', Georgia, serif;
       letter-spacing: 0.04em;
     }
 
+    /* Фоновое видео MP4 + виньетка */
+    .bg-video-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      overflow: hidden;
+      background: #090807;
+    }
+    .bg-video-layer video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.55;
+      filter: contrast(1.06) saturate(0.92);
+    }
+    .bg-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 35%, rgba(9, 8, 7, 0.25) 0%, rgba(9, 8, 7, 0.82) 100%);
+    }
+
     header {
-      background: rgba(12, 10, 8, 0.92);
+      background: rgba(12, 10, 8, 0.9);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 12px 22px;
@@ -67,7 +86,7 @@
       transition: 0.15s;
     }
     button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-bright); background: #26201a; }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button:disabled { opacity: 0.38; cursor: not-allowed; }
     button.primary { background: linear-gradient(180deg, #8c6a2b, #5e4416); border-color: var(--gold); color: #fff7e6; }
     button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #a37d35, #73541c); }
     button.good { background: rgba(34, 197, 94, 0.15); border-color: rgba(74, 222, 128, 0.5); color: #bbf7d0; }
@@ -81,11 +100,65 @@
     }
     .player-link:hover { color: #fff; text-decoration: underline; background: none; border: none; }
 
-    .wrap { max-width: 1280px; margin: 22px auto; padding: 0 16px; }
+    .wrap { max-width: 1320px; margin: 22px auto; padding: 0 16px; }
     .board-layout { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
-    .profile-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start; }
+
+    /* Профиль: слева без рамки портрет + костёр, справа остальной контент */
+    .profile-ds-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    .profile-main-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .profile-ds-layout { grid-template-columns: 1fr; }
+    }
     @media (max-width: 960px) {
-      .board-layout, .profile-layout { grid-template-columns: 1fr; }
+      .board-layout, .profile-main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Безрамочная композиция персонажа и костра прямо на фоне */
+    .frameless-shrine {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 4px 14px;
+      position: relative;
+      filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.85));
+    }
+    .frameless-portrait {
+      max-height: 440px;
+      max-width: 220px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+    }
+    .frameless-bonfire {
+      width: 112px;
+      height: 112px;
+      object-fit: contain;
+      margin-bottom: 6px;
+      mix-blend-mode: lighten;
+      filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.55));
+      -webkit-mask-image: radial-gradient(circle, #000 62%, transparent 98%);
+      mask-image: radial-gradient(circle, #000 62%, transparent 98%);
+    }
+    .frameless-caption {
+      text-align: center;
+      margin-top: 4px;
+      font-family: 'Cinzel', serif;
+      color: var(--gold-bright);
+      font-size: 14px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
     }
 
     .card {
@@ -102,42 +175,28 @@
     }
     .muted { color: var(--muted); font-size: 13px; }
 
-    /* Сцена персонажа у костра */
-    .shrine-stage {
-      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 20px;
-      padding: 16px; border-radius: 8px;
-      background: radial-gradient(circle at 50% 75%, rgba(245, 158, 11, 0.16), rgba(10, 9, 8, 0.85) 70%);
-      border: 1px solid var(--border); margin-bottom: 16px;
-    }
-    .bonfire-box {
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-    }
-    .bonfire-img {
-      width: 112px; height: 112px; object-fit: contain;
-      filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.45));
-    }
-    .portrait-box {
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-    }
-    .portrait-img {
-      max-height: 270px; max-width: 190px; width: auto; height: auto;
-      object-fit: contain; border-radius: 6px;
-      border: 1px solid rgba(197, 160, 89, 0.45);
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
-      background: rgba(15, 13, 11, 0.7);
-    }
-    .portrait-placeholder {
-      width: 150px; height: 220px; border-radius: 6px;
-      border: 1px dashed var(--border); background: rgba(15, 13, 11, 0.65);
-      display: flex; align-items: center; justify-content: center; text-align: center;
-      padding: 10px; color: var(--muted); font-size: 12px;
-    }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .kpi {
       background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 11px;
+      display: flex; align-items: center; gap: 10px;
     }
-    .kpi .num { font-size: 18px; font-weight: 800; margin-top: 4px; color: var(--gold-bright); }
+    .kpi .num { font-size: 17px; font-weight: 800; margin-top: 2px; color: var(--gold-bright); }
+
+    .icon-slot {
+      width: 36px; height: 36px; border-radius: 6px;
+      border: 1px solid var(--border); background: #120f0d;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; font-size: 15px; color: var(--gold-bright);
+    }
+    .icon-slot img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
+
+    .effect-icon-slot {
+      width: 44px; height: 44px; border-radius: 6px;
+      border: 1px solid var(--border); background: #120f0d;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; font-size: 18px; color: var(--gold-bright);
+    }
+    .effect-icon-slot img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
 
     .badge {
       display: inline-block; padding: 2px 7px; border-radius: 4px;
@@ -159,55 +218,28 @@
     /* 5 покерных костей + 6-й особый кубик */
     .poker-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
     .p-die {
-      width: 52px; height: 52px; border-radius: 8px;
+      width: 54px; height: 54px; border-radius: 8px;
       background: #171411; border: 1px solid var(--gold);
       display: flex; align-items: center; justify-content: center;
       font-size: 20px; font-weight: 800; color: var(--gold-bright);
     }
-    .p-die.rolling { animation: shakeDie 0.22s infinite; }
+    .p-die.rolling { animation: shakeDie 0.26s infinite; border-color: var(--gold-bright); }
     .special-die-wrap { display: flex; justify-content: center; margin: 12px 0 14px; }
     .special-die {
-      width: 82px; height: 82px; border-radius: 10px;
+      width: 84px; height: 84px; border-radius: 10px;
       background: #14110f; border: 2px solid var(--gold-bright);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 6px; text-align: center; font-size: 11px; font-weight: 700;
       box-shadow: 0 0 18px rgba(197, 160, 89, 0.28);
     }
-    .special-die.rolling { animation: shakeDie 0.2s infinite; border-color: var(--trap); }
+    .special-die.rolling { animation: shakeDie 0.22s infinite; border-color: var(--trap); }
     .special-die img { width: 42px; height: 42px; object-fit: contain; margin-bottom: 2px; }
     @keyframes shakeDie {
       0% { transform: translate(0, 0) rotate(0deg); }
-      25% { transform: translate(-2px, 1px) rotate(-4deg); }
-      75% { transform: translate(2px, -1px) rotate(4deg); }
+      25% { transform: translate(-2px, 1px) rotate(-5deg); }
+      75% { transform: translate(2px, -1px) rotate(5deg); }
       100% { transform: translate(0, 0) rotate(0deg); }
     }
-
-    /* Ячейка иконки эффекта + тултип при наведении */
-    .effect-icon-slot {
-      width: 44px; height: 44px; border-radius: 6px;
-      border: 1px solid var(--border); background: #120f0d;
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; position: relative; font-size: 18px; color: var(--gold-bright);
-    }
-    .effect-icon-slot img {
-      width: 100%; height: 100%; object-fit: cover; border-radius: 5px;
-    }
-    .hover-tooltip-wrap { position: relative; }
-    .hover-tooltip {
-      display: none;
-      position: fixed;
-      z-index: 80;
-      max-width: 280px;
-      background: #120f0d;
-      border: 1px solid var(--gold);
-      border-radius: 6px;
-      padding: 8px 10px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
-      pointer-events: none;
-      font-size: 12px;
-      line-height: 1.4;
-    }
-    .hover-tooltip-wrap:hover .hover-tooltip { display: block; }
 
     /* Колесо в стиле Dark Souls */
     .wheel-wrap { display: flex; flex-direction: column; align-items: center; }
@@ -237,6 +269,7 @@
     .item-row {
       background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
       padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      position: relative;
     }
     .feed-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .review-box {
@@ -244,6 +277,33 @@
       background: rgba(9, 8, 7, 0.65); border-radius: 0 4px 4px 0; font-size: 12px;
     }
     .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; color: var(--gold-bright); }
+
+    /* Всплывающее окошко выбора цели вторжения */
+    .invade-picker-wrap { position: relative; }
+    .invade-picker-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 45;
+      background: #161310;
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 8px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85);
+      min-width: 190px;
+    }
+    .invade-target-btn {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 6px 8px; margin-bottom: 4px; text-align: left;
+      background: #201b16; border: 1px solid var(--border); border-radius: 6px;
+    }
+    .invade-target-btn:last-child { margin-bottom: 0; }
+    .invade-target-btn:hover { border-color: var(--gold-bright); background: #2c241c; }
+    .mini-player-icon {
+      width: 24px; height: 24px; border-radius: 4px; object-fit: cover;
+      border: 1px solid var(--gold); background: #0d0b09;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0;
+    }
 
     .rec-item {
       padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px;
@@ -302,14 +362,18 @@
     }
     .ac-item:last-child { border-bottom: none; }
     .ac-item:hover { background: #26201a; }
-    .ac-item img {
-      width: 72px; height: 34px; object-fit: cover; border-radius: 4px;
-      background: #090807; flex-shrink: 0;
-    }
+    .ac-item img { width: 72px; height: 34px; object-fit: cover; border-radius: 4px; background: #090807; flex-shrink: 0; }
     .ac-status { padding: 9px 12px; font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
+
+<div class="bg-video-layer">
+  <video autoplay loop muted playsinline>
+    <source src="./assets/bg-ds.mp4" type="video/mp4" />
+  </video>
+</div>
+<div class="bg-vignette"></div>
 
 <header>
   <div class="brand">
@@ -383,7 +447,7 @@
 </div>
 
 <script>
-// Пути к твоим ассетам в репозитории
+// Пути к ассетам в ./assets/
 const DS_ASSETS = {
   bonfire: "./assets/bonfire.gif",
   portraits: [
@@ -391,6 +455,12 @@ const DS_ASSETS = {
     "./assets/portraits/player-2.png",
     "./assets/portraits/player-3.png"
   ],
+  slotIcons: {
+    activeInvasions: "./assets/icons/slot-invasions.png",
+    normalDice: "./assets/icons/slot-dice-normal.png",
+    whiteDice: "./assets/icons/slot-dice-white.png",
+    redDice: "./assets/icons/slot-dice-red.png"
+  },
   effectIcons: {
     "Кольцо с серебряным змеем": "./assets/icons/silver-serpent-ring.png",
     "Большая душа гордого рыцаря": "./assets/icons/soul-proud-knight.png",
@@ -452,44 +522,13 @@ const CATEGORIES = {
   7: { name: "Тропы Приключений", tags: ["Adventure", "Action"] }
 };
 
-// 6 глобальных событий (шанс 25% в день при отсутствии активного, длительность 48–72 ч)
 const GLOBAL_EVENT_TEMPLATES = [
-  {
-    id: "ge_pre2012",
-    name: "Эхо старой школы",
-    desc: "Игры до 2012 года дают +15% очков (после всех бонусов и штрафов).",
-    hoursMin: 48, hoursMax: 72, pctPre2012: 0.15
-  },
-  {
-    id: "ge_post2012",
-    name: "Дыхание новой эпохи",
-    desc: "Игры после 2012 года дают +10% очков.",
-    hoursMin: 48, hoursMax: 72, pctPost2012: 0.10
-  },
-  {
-    id: "ge_cat_boost",
-    name: "Благосклонность гильдии",
-    desc: "Случайная категория приносит +10% очков.",
-    hoursMin: 48, hoursMax: 72, pctCategory: 0.10
-  },
-  {
-    id: "ge_short_hltb",
-    name: "Спринт по короткой тропе",
-    desc: "Игры с HLTB меньше 8 часов дают дополнительно +7 очков.",
-    hoursMin: 48, hoursMax: 72, shortHltbBonus: 7
-  },
-  {
-    id: "ge_eclipse_invasion",
-    name: "Затмение вторжений",
-    desc: "Всем выдаётся по 1 случайному вторжению, а все белые кубики меняются на красные (цели выбираются случайно, включая себя).",
-    hoursMin: 48, hoursMax: 72, grantTrapEach: true, whiteToRedRandomTarget: true
-  },
-  {
-    id: "ge_double_white",
-    name: "Двойной заряд гильдии",
-    desc: "За прохождение игры даётся 2 белых кубика вместо 1.",
-    hoursMin: 48, hoursMax: 72, doubleWhiteReward: true
-  }
+  { id: "ge_pre2012", name: "Эхо старой школы", desc: "Игры до 2012 года дают +15% очков (после всех бонусов и штрафов).", hoursMin: 48, hoursMax: 72, pctPre2012: 0.15 },
+  { id: "ge_post2012", name: "Дыхание новой эпохи", desc: "Игры после 2012 года дают +10% очков.", hoursMin: 48, hoursMax: 72, pctPost2012: 0.10 },
+  { id: "ge_cat_boost", name: "Благосклонность гильдии", desc: "Случайная категория приносит +10% очков.", hoursMin: 48, hoursMax: 72, pctCategory: 0.10 },
+  { id: "ge_short_hltb", name: "Спринт по короткой тропе", desc: "Игры с HLTB меньше 8 часов дают дополнительно +7 очков.", hoursMin: 48, hoursMax: 72, shortHltbBonus: 7 },
+  { id: "ge_eclipse_invasion", name: "Затмение вторжений", desc: "Всем выдаётся по 1 случайному вторжению, а все белые кубики меняются на красные (цели выбираются случайно, включая себя).", hoursMin: 48, hoursMax: 72, grantTrapEach: true, whiteToRedRandomTarget: true },
+  { id: "ge_double_white", name: "Двойной заряд гильдии", desc: "За прохождение игры даётся 2 белых кубика вместо 1.", hoursMin: 48, hoursMax: 72, doubleWhiteReward: true }
 ];
 
 const WHEEL_COLORS = ["#5c2424", "#6e5120", "#294238", "#352a4d", "#243b4f", "#4a2c3a", "#3d3a24", "#28362c"];
@@ -520,7 +559,8 @@ let authMode = "login";
 let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
-let rollingStep = 0; // 0 = покой, 1 = крутятся 5 костей, 2 = крутится 6-й кубик
+let rollingStep = 0; // 0 = покой, 1 = 5 покерных костей (~3.2с), 2 = 6-й кубик (~3.2с)
+let openTrapPickerUid = null;
 let acTimer = null;
 let acResults = [];
 let oraclePoolCache = [];
@@ -565,6 +605,7 @@ function renderPlayerButton(playerId, fallbackName = "") {
 
 function inspectPlayerProfile(playerId) {
   if (state.tab === "pool") syncDraftFromInputs();
+  openTrapPickerUid = null;
   state.inspectedPlayerId = playerId;
   state.tab = "profile";
   render();
@@ -620,8 +661,8 @@ function calcBasePoints(actualHours, hltbHours) {
 
 function defaultMods() {
   return {
-    charged_rolls: 0, // белые кубики
-    trap_rolls: 0,    // красные кубики (вторжения)
+    charged_rolls: 0,
+    trap_rolls: 0,
     no_drop_streak: 0,
     next_normal_not_positive: false,
     skip_charged_next_win: false,
@@ -687,9 +728,7 @@ function getActiveGlobalEvent() {
   const now = Date.now();
   for (const pl of state.players) {
     for (const ev of (pl.global_events || [])) {
-      if (ev && ev.expires_at && ev.expires_at > now) {
-        return ev;
-      }
+      if (ev && ev.expires_at && ev.expires_at > now) return ev;
     }
   }
   return null;
@@ -709,8 +748,6 @@ async function checkDailyGlobalEvent() {
     (pl.global_events || []).some(ev => ev && ev.day_key === todayKey)
   );
   if (active || alreadyRolledToday) return;
-
-  // 25% шанс каждый день при отсутствии активного глобального события
   if (Math.random() > 0.25) return;
 
   const tpl = GLOBAL_EVENT_TEMPLATES[Math.floor(Math.random() * GLOBAL_EVENT_TEMPLATES.length)];
@@ -733,14 +770,8 @@ async function checkDailyGlobalEvent() {
     expires_at: Date.now() + durHours * 3600 * 1000
   };
 
-  if (tpl.grantTrapEach) {
-    me.traps_inventory.push(pickRandomTrap());
-  }
-
-  me.global_events = [
-    ...(me.global_events || []).filter(x => x && x.expires_at > Date.now()),
-    ev
-  ];
+  if (tpl.grantTrapEach) me.traps_inventory.push(pickRandomTrap());
+  me.global_events = [...(me.global_events || []).filter(x => x && x.expires_at > Date.now()), ev];
   await persistPlayer(me);
 }
 
@@ -945,6 +976,21 @@ function getRank(playerId) {
   return sorted.findIndex(p => p.id === playerId) + 1;
 }
 
+function getActiveInvasionsCount(p) {
+  return (p.active_effects || []).filter(e => e.kind === "trap" || e.fromTrap).length;
+}
+
+function getDailyInvasionCap(p) {
+  return Math.max(1, 3 + (p.modifiers.trapCapBonus || 0) - (p.modifiers.trapCapPenalty || 0));
+}
+
+function renderSlotIcon(src, fallbackSymbol) {
+  if (src) {
+    return `<div class="icon-slot"><img src="${escapeHtml(src)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';" /><span style="display:none;">${fallbackSymbol}</span></div>`;
+  }
+  return `<div class="icon-slot"><span>${fallbackSymbol}</span></div>`;
+}
+
 function getEffectIconHtml(name, fallbackSymbol = "✦") {
   const src = DS_ASSETS.effectIcons[name];
   if (src) {
@@ -953,7 +999,6 @@ function getEffectIconHtml(name, fallbackSymbol = "✦") {
   return `<div class="effect-icon-slot"><span>${fallbackSymbol}</span></div>`;
 }
 
-// Оценка 5 покерных костей: возвращает "pos" | "neutral" | "neg" и название комбинации
 function evaluatePokerHand(dice5) {
   const counts = {};
   for (const v of dice5) counts[v] = (counts[v] || 0) + 1;
@@ -1134,9 +1179,15 @@ function pickRandomTrap() {
   return { ...base, uid: Date.now() + "_" + Math.random().toString(36).slice(2, 7) };
 }
 
+function toggleTrapPicker(uid) {
+  openTrapPickerUid = openTrapPickerUid === uid ? null : uid;
+  render();
+}
+
 async function useTrapBtn(uid, targetPlayerId) {
   const p = getMyPlayer();
   if (!p || !sb) return;
+  openTrapPickerUid = null;
   const { data, error } = await sb.rpc("apply_trap_to_player", {
     p_trap_uid: uid,
     p_target_player_id: targetPlayerId
@@ -1149,7 +1200,7 @@ async function useTrapBtn(uid, targetPlayerId) {
   await reloadAll();
 }
 
-// Двухэтапный бросок: сначала 5 покерных костей (1-6), затем 6-й кубик выбранной ветки
+// Медленная 2-этапная анимация (~6 секунд): 3.0с 5 покерных костей + 3.0с 6-й кубик
 async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
   if (!p || rollingStep !== 0) return;
@@ -1173,7 +1224,6 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
     if (p.modifiers.rollTax) p.points -= 1;
   }
 
-  // Шаг 1: 5 покерных костей
   rollingStep = 1;
   render();
 
@@ -1192,14 +1242,13 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
     if (mode === "trap") {
       chosenBranch = "trap";
     } else if (mode === "charged") {
-      chosenBranch = "pos"; // белые кубики всегда положительные
+      chosenBranch = "pos";
     } else if (p.modifiers.jinxNextRoll || p.modifiers.next_normal_not_positive) {
       p.modifiers.jinxNextRoll = false;
       p.modifiers.next_normal_not_positive = false;
       if (chosenBranch === "pos") chosenBranch = Math.random() < 0.5 ? "neutral" : "neg";
     }
 
-    // Шаг 2: появляется и падает 6-й особый кубик ветки
     rollingStep = 2;
     p.last_dice = {
       poker5,
@@ -1207,7 +1256,7 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
       mode,
       branch: chosenBranch,
       specialFace: Math.floor(Math.random() * 6) + 1,
-      title: "Выбор артефакта...",
+      title: "Судьба решает...",
       desc: "",
       summary: ""
     };
@@ -1231,9 +1280,6 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         desc = chosen.desc;
         badgeKind = chosenBranch === "pos" ? "good" : (chosenBranch === "neg" ? "bad" : "neutral");
 
-        if (badgeKind === "good" && p.modifiers.blockNegCharges > 0) {
-          // негативный блок не трогает позитивные
-        }
         if (badgeKind === "good" && p.modifiers.fumbleChance50) {
           p.modifiers.fumbleChance50 = false;
           if (Math.random() < 0.5) summary = `Осечка 50%! «${chosen.name}» не сработал.`;
@@ -1244,10 +1290,8 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         }
         if (!summary) {
           summary = chosen.apply(p, state);
-          if (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg") {
-            if (chosen.name !== "Алхимический размен") {
-              p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
-            }
+          if ((chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg") && chosen.name !== "Алхимический размен") {
+            p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
           }
         }
       }
@@ -1264,8 +1308,8 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
       };
       rollingStep = 0;
       await persistPlayer(p);
-    }, 550);
-  }, 550);
+    }, 3000);
+  }, 3000);
 }
 
 async function acceptChargedExchange() {
@@ -1916,6 +1960,7 @@ async function addGameForm(e) {
 
 function setTab(t) {
   if (state.tab === "pool") syncDraftFromInputs();
+  openTrapPickerUid = null;
   if (t === "profile") {
     const me = getMyPlayer();
     if (me) state.inspectedPlayerId = null;
@@ -2073,22 +2118,19 @@ function renderBoard() {
   `;
 }
 
-function renderShrineBox(p, playerIndex) {
+function renderFramelessCharacterAndBonfire(p, playerIndex) {
   const displayName = cleanNickname(p.name);
   const portraitSrc = DS_ASSETS.portraits[playerIndex % DS_ASSETS.portraits.length] || "";
   return `
-    <div class="shrine-stage">
-      <div class="bonfire-box">
-        <img src="${escapeHtml(DS_ASSETS.bonfire)}" alt="Костёр" class="bonfire-img" onerror="this.outerHTML='<div class=portrait-placeholder style=width:100px;height:100px;>./assets/bonfire.gif</div>'" />
-        <span class="muted" style="font-size:11px;">Костёр</span>
-      </div>
-      <div class="portrait-box">
+    <div style="padding-top: 6px;">
+      <div class="frameless-shrine">
         ${portraitSrc
-          ? `<img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(displayName)}" class="portrait-img" onerror="this.outerHTML='<div class=portrait-placeholder>Портрет ${escapeHtml(displayName)}<br>(${escapeHtml(portraitSrc)})</div>'" />`
-          : `<div class="portrait-placeholder">Портрет ${escapeHtml(displayName)}</div>`
+          ? `<img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(displayName)}" class="frameless-portrait" onerror="this.style.display='none';" />`
+          : ""
         }
-        <span class="muted" style="font-size:11px;">${escapeHtml(displayName)}</span>
+        <img src="${escapeHtml(DS_ASSETS.bonfire)}" alt="Костёр" class="frameless-bonfire" onerror="this.style.display='none';" />
       </div>
+      <div class="frameless-caption">${escapeHtml(displayName)}</div>
     </div>
   `;
 }
@@ -2120,6 +2162,12 @@ function renderProfile() {
   const activeGame = getCurrentActiveGame(p);
   const displayName = cleanNickname(p.name);
 
+  const whiteCount = p.modifiers.charged_rolls || 0;
+  const redCount = p.modifiers.trap_rolls || 0;
+  const activeInvCount = getActiveInvasionsCount(p);
+  const dailyInvCap = getDailyInvasionCap(p);
+  const hasAnyRollsLeft = (p.rolls > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
+
   const readOnlyBannerHtml = isReadOnly
     ? `<div class="readonly-banner">
          <div>👁️ Просмотр профиля: <b>${escapeHtml(displayName)}</b> (только чтение)</div>
@@ -2130,20 +2178,11 @@ function renderProfile() {
   let stageHtml = "";
   if (p.phase === "dice") {
     const ld = p.last_dice;
-    const whiteCount = p.modifiers.charged_rolls || 0;
-    const redCount = p.modifiers.trap_rolls || 0;
     const pokerDice = ld?.poker5 || ["?", "?", "?", "?", "?"];
 
     stageHtml = `
       <div class="card">
         <h2>🎲 Алтарь костей (5 покерных + 6-й артефакт)</h2>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-          <span class="badge special">Обычные: ${p.rolls}</span>
-          <span class="badge good">Белые кубики: ${whiteCount}</span>
-          <span class="badge trap">Красные кубики: ${redCount}</span>
-          <span class="badge neutral">Стрик без дропов: ${p.modifiers.no_drop_streak || 0}/3</span>
-        </div>
-
         <div class="poker-row">
           ${pokerDice.map(v => `<div class="p-die ${!isReadOnly && rollingStep === 1 ? 'rolling' : ''}">${v}</div>`).join("")}
         </div>
@@ -2151,7 +2190,7 @@ function renderProfile() {
 
         ${ld ? `
           <div class="special-die-wrap">
-            <div class="special-die ${!isReadOnly && rollingStep === 2 ? 'rolling' : ''}" title="${escapeHtml(ld.title)}: ${escapeHtml(ld.desc || ld.summary || "")}">
+            <div class="special-die ${!isReadOnly && rollingStep === 2 ? 'rolling' : ''}">
               ${DS_ASSETS.effectIcons[ld.title] ? `<img src="${escapeHtml(DS_ASSETS.effectIcons[ld.title])}" alt="" onerror="this.style.display='none'" />` : ""}
               <span>Грань #${ld.specialFace || "?"}</span>
             </div>
@@ -2180,7 +2219,7 @@ function renderProfile() {
                <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Обычный (${p.rolls})</button>
                <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
                <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Красный куб (${redCount})</button>
-               <button onclick="moveToWheel()">К колесу ➔</button>
+               <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 ? 'disabled' : ''}>К колесу ➔</button>
              </div>`
         }
       </div>
@@ -2194,7 +2233,7 @@ function renderProfile() {
     stageHtml = `
       <div class="card">
         <h2>
-          ${isMini ? "🔮 Мини-колесо Оракула (12 сек.)" : "🎡 Колесо Судеб (30 сек.)"}
+          ${isMini ? "🔮 Колесо Оракула" : "🎡 Колесо Судеб"}
           <span id="wheelCountdown" class="badge special">${isMini ? "12 сек." : "30 сек."}</span>
         </h2>
         <div class="wheel-wrap">
@@ -2208,7 +2247,7 @@ function renderProfile() {
           ${isReadOnly
             ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} крутит колесо.</p>`
             : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spinWheelAction()" ${spinning ? 'disabled' : ''}>
-                 ${spinning ? "Крутится..." : (isMini ? "Крутить мини-колесо Оракула" : "Запустить 30-сек. крутку")}
+                 ${spinning ? "Крутится..." : "Испытать судьбу"}
                </button>`
           }
         </div>
@@ -2282,51 +2321,96 @@ function renderProfile() {
 
   document.getElementById("tab-profile").innerHTML = `
     ${readOnlyBannerHtml}
-    ${renderShrineBox(p, pIdx)}
-    <div class="kpi-grid">
-      <div class="kpi"><div class="muted">Очки</div><div class="num">${p.points}</div></div>
-      <div class="kpi"><div class="muted">Стрик</div><div class="num">${p.streak}</div></div>
-      <div class="kpi"><div class="muted">Свои рул.</div><div class="num">${p.own_roulette_pts}</div></div>
-      <div class="kpi"><div class="muted">Врага рул.</div><div class="num">${p.enemy_roulette_pts}</div></div>
-    </div>
-    <div class="profile-layout">
-      <div>${stageHtml}</div>
+    <div class="profile-ds-layout">
       <div>
-        <div class="card">
-          <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
-          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `
-            <div class="item-row hover-tooltip-wrap" title="${escapeHtml(e.name)} — ${escapeHtml(e.desc)}">
-              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                ${getEffectIconHtml(e.name, e.kind === "pos" ? "✦" : (e.kind === "trap" ? "⚔" : "◈"))}
-                <div style="min-width:0;">
-                  <b>${escapeHtml(e.name)}</b>
-                  <div class="muted">${escapeHtml(e.desc)}</div>
-                </div>
-              </div>
-            </div>
-          `).join("")}
+        ${renderFramelessCharacterAndBonfire(p, pIdx)}
+      </div>
+
+      <div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div><div class="muted">Очки</div><div class="num">${p.points}</div></div>
+          </div>
+          <div class="kpi">
+            <div><div class="muted">Стрик</div><div class="num">${p.streak}</div></div>
+          </div>
+          <div class="kpi">
+            ${renderSlotIcon(DS_ASSETS.slotIcons.activeInvasions, "⚔")}
+            <div><div class="muted">Вторжения</div><div class="num">${activeInvCount}/${dailyInvCap}</div></div>
+          </div>
+          <div class="kpi">
+            ${renderSlotIcon(DS_ASSETS.slotIcons.normalDice, "🎲")}
+            <div><div class="muted">Обычные</div><div class="num">${p.rolls}</div></div>
+          </div>
+          <div class="kpi">
+            ${renderSlotIcon(DS_ASSETS.slotIcons.whiteDice, "✦")}
+            <div><div class="muted">Белые</div><div class="num">${whiteCount}</div></div>
+          </div>
+          <div class="kpi">
+            ${renderSlotIcon(DS_ASSETS.slotIcons.redDice, "♦")}
+            <div><div class="muted">Красные</div><div class="num">${redCount}</div></div>
+          </div>
         </div>
-        <div class="card">
-          <h3>⚔️ Вторжения в инвентаре (${p.traps_inventory.length})</h3>
-          ${p.traps_inventory.length === 0 ? '<p class="muted">Вторжений пока нет.</p>' : p.traps_inventory.map(t => `
-            <div class="item-row hover-tooltip-wrap" title="${escapeHtml(t.name)} — ${escapeHtml(t.desc)}">
-              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                ${getEffectIconHtml(t.name, "⚔")}
-                <div style="min-width:0;">
-                  <b>${escapeHtml(t.name)}</b>
-                  <div class="muted">${escapeHtml(t.desc)}</div>
+
+        <div class="profile-main-grid">
+          <div>${stageHtml}</div>
+          <div>
+            <div class="card">
+              <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
+              ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `
+                <div class="item-row" title="${escapeHtml(e.name)} — ${escapeHtml(e.desc)}">
+                  <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                    ${getEffectIconHtml(e.name, e.kind === "pos" ? "✦" : (e.kind === "trap" ? "⚔" : "◈"))}
+                    <div style="min-width:0;">
+                      <b>${escapeHtml(e.name)}</b>
+                      <div class="muted">${escapeHtml(e.desc)}</div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              ${!isReadOnly && rivals.length > 0 ? `
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <select id="trapTarget_${escapeHtml(t.uid)}" style="width:auto;">
-                    ${rivals.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(cleanNickname(r.name))}</option>`).join("")}
-                  </select>
-                  <button class="danger" onclick="useTrapBtn('${escapeHtml(t.uid)}', document.getElementById('trapTarget_${escapeHtml(t.uid)}').value)">Вторгнуться</button>
-                </div>
-              ` : (isReadOnly ? '<span class="muted">Только просмотр</span>' : '<span class="muted">Нужен соперник</span>')}
+              `).join("")}
             </div>
-          `).join("")}
+
+            <div class="card">
+              <h3>⚔️ Вторжения в инвентаре (${p.traps_inventory.length})</h3>
+              ${p.traps_inventory.length === 0 ? '<p class="muted">Вторжений пока нет.</p>' : p.traps_inventory.map(t => {
+                const isOpen = openTrapPickerUid === t.uid;
+                return `
+                  <div class="item-row" title="${escapeHtml(t.name)} — ${escapeHtml(t.desc)}">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                      ${getEffectIconHtml(t.name, "⚔")}
+                      <div style="min-width:0;">
+                        <b>${escapeHtml(t.name)}</b>
+                        <div class="muted">${escapeHtml(t.desc)}</div>
+                      </div>
+                    </div>
+                    ${!isReadOnly && rivals.length > 0 ? `
+                      <div class="invade-picker-wrap">
+                        <button type="button" class="danger" onclick="toggleTrapPicker('${escapeHtml(t.uid)}')">Вторгнуться</button>
+                        ${isOpen ? `
+                          <div class="invade-picker-popover">
+                            <div class="muted" style="font-size:11px; margin-bottom:6px;">Выберите цель:</div>
+                            ${rivals.map((r, idx) => {
+                              const rPort = DS_ASSETS.portraits[idx % DS_ASSETS.portraits.length] || "";
+                              const rName = cleanNickname(r.name);
+                              return `
+                                <button type="button" class="invade-target-btn" onclick="useTrapBtn('${escapeHtml(t.uid)}', '${escapeHtml(r.id)}')">
+                                  ${rPort
+                                    ? `<img src="${escapeHtml(rPort)}" alt="" class="mini-player-icon" onerror="this.style.display='none'" />`
+                                    : `<span class="mini-player-icon">⚔</span>`
+                                  }
+                                  <span>${escapeHtml(rName)}</span>
+                                </button>
+                              `;
+                            }).join("")}
+                          </div>
+                        ` : ""}
+                      </div>
+                    ` : (isReadOnly ? '<span class="muted">Только просмотр</span>' : '<span class="muted">Нет целей</span>')}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
         </div>
       </div>
     </div>
