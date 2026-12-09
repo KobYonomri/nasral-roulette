@@ -111,6 +111,12 @@
     }
 
     .wheel-wrap { display: flex; flex-direction: column; align-items: center; }
+    .pointer-readout {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 14px; margin-bottom: 10px; font-size: 13px; font-weight: 700;
+      min-height: 34px; display: flex; align-items: center; justify-content: center;
+      text-align: center; max-width: 100%;
+    }
     .pointer {
       width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
       border-top: 22px solid #f43f5e; margin-bottom: -8px; z-index: 5;
@@ -119,6 +125,10 @@
       width: 340px; height: 340px; max-width: 84vw; max-height: 84vw;
       border-radius: 50%; border: 4px solid var(--border); overflow: hidden;
       background: #10131b; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    .wheel-circle.oracle-mode {
+      border-color: var(--special);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.35);
     }
     svg#wheelSvg { width: 100%; height: 100%; transform-origin: 50% 50%; }
 
@@ -375,7 +385,6 @@ let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
 let rolling = false;
-let audioCtx = null;
 let acTimer = null;
 let acResults = [];
 let oraclePoolCache = [];
@@ -390,22 +399,6 @@ function showErr(msg) {
     el.style.display = "none";
     el.textContent = "";
   }
-}
-
-function playTick() {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "triangle";
-    osc.frequency.value = 680;
-    gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.035);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.04);
-  } catch (e) {}
 }
 
 function escapeHtml(str) {
@@ -442,7 +435,6 @@ function inspectPlayerProfile(playerId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-// Строгое деление на 7 категорий: категория 7 только если нет тегов из категорий 1–6
 function getGameCategoryId(game) {
   const tags = Array.isArray(game.tags) ? game.tags : [];
   for (let id = 1; id <= 6; id++) {
@@ -479,6 +471,9 @@ function defaultMods() {
     skip_charged_next_win: false,
     invert_global_pct_next_turn: false,
     exchange_offer_pending: false,
+    oracleMiniWheelActive: false,
+    aiOracleGames: [],
+    aiOraclePickedGame: null,
     dropPct: 0.5,
     scoreMult: 1,
     finalBonusPct: 0,
@@ -499,7 +494,6 @@ function defaultMods() {
     wheelCategoryId: null,
     wheelEra: null,
     aiOraclePct: 0,
-    aiOracleGames: [],
     vampireFrom: null,
     witherMods: false,
     silenceNextPos: false
@@ -557,8 +551,8 @@ async function checkDailyGlobalEvent() {
   );
   if (active || alreadyRolledToday) return;
 
-  // 70% шанс срабатывания глобального события при наступлении нового дня (после 00:00)
-  if (Math.random() > 0.70) return;
+  // 25% шанс каждый день, если нет другого активного глобального события
+  if (Math.random() > 0.25) return;
 
   const tpl = GLOBAL_EVENT_TEMPLATES[Math.floor(Math.random() * GLOBAL_EVENT_TEMPLATES.length)];
   const durHours = tpl.hoursMin === tpl.hoursMax
@@ -760,7 +754,6 @@ async function persistPlayer(pl) {
   if (error) showErr(error.message);
 }
 
-// Порог дропа: 1 час = 3600 секунд
 const DROP_MIN_SEC = 3600;
 
 setInterval(() => {
@@ -855,9 +848,9 @@ const FANTASY_EFFECTS = {
       p.modifiers.wheelCategoryId = catId;
       return `Категория колеса: ${CATEGORIES[catId].name}`;
     }},
-    { name: "Аномалия ИИ-оракула", desc: "В колесо добавляется пул игр от нейросети (4–30 ч) на 15% колеса.", apply: (p) => {
+    { name: "Аномалия ИИ-оракула", desc: "В колесе появляется лот «Вмешательство Оракула» (15% колеса). Если выпадет — запустит мини-колесо случайных игр.", apply: (p) => {
       p.modifiers.aiOraclePct = 0.15;
-      return "Лот ИИ-оракула (4–30ч) займёт 15% колеса";
+      return "Лот «Вмешательство Оракула» (15% колеса)";
     }},
     { name: "Портал в древнюю эпоху", desc: "Следующее колесо — только игры до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
     { name: "Портал в новую эру", desc: "Следующее колесо — только игры после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
@@ -908,7 +901,7 @@ const FANTASY_EFFECTS = {
     { id: "t2", name: "Увядание наград", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
     { id: "t3", name: "Печать немоты", kind: "silence", desc: "Следующий положительный эффект выбранного игрока перестаёт работать." },
     { id: "t4", name: "Зеркальный вор", kind: "stealCopy", desc: "Копирует любой активный положительный эффект цели себе." },
-    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет пул игр от ИИ (4–30 ч) на 10% колеса цели." },
+    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10% колеса цели)." },
     { id: "t6", name: "Развеивание чар", kind: "dispel", desc: "Выбранный игрок теряет случайный положительный эффект." },
     { id: "t7", name: "Сглаз кубиков", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." }
   ]
@@ -934,7 +927,6 @@ async function useTrapBtn(uid, targetPlayerId) {
   await reloadAll();
 }
 
-// Три типа бросков: "normal" | "charged" | "trap"
 async function rollDiceByType(rollType = "normal") {
   const p = getMyPlayer();
   if (!p || rolling) return;
@@ -971,7 +963,6 @@ async function rollDiceByType(rollType = "normal") {
       poolType = chargedPools[d1 % chargedPools.length];
       badgeKind = "good";
     } else {
-      // Обычный бросок
       if (p.modifiers.jinxNextRoll || p.modifiers.next_normal_not_positive) {
         p.modifiers.jinxNextRoll = false;
         p.modifiers.next_normal_not_positive = false;
@@ -1013,7 +1004,6 @@ async function rollDiceByType(rollType = "normal") {
       }
     }
 
-    // Если выпал заряженный бросок (или уже есть) — предлагаем обмен на 3 обычных
     if (rollType === "charged" && p.modifiers.charged_rolls >= 0) {
       p.modifiers.exchange_offer_pending = true;
     }
@@ -1059,7 +1049,9 @@ async function fetchOraclePool() {
     { id: -901, title: "Katana ZERO", genre: "Action", tags: ["Action"], hltb_hours: 5, release_year: 2019, difficulty: 6, rating: 8.8 },
     { id: -902, title: "Disco Elysium", genre: "Role-Playing", tags: ["Role-Playing"], hltb_hours: 25, release_year: 2019, difficulty: 4, rating: 9.4 },
     { id: -903, title: "Big Rigs", genre: "Racing/Driving", tags: ["Racing/Driving"], hltb_hours: 4, release_year: 2003, difficulty: 2, rating: 1.5 },
-    { id: -904, title: "Inscryption", genre: "Strategy", tags: ["Strategy"], hltb_hours: 12, release_year: 2021, difficulty: 5, rating: 8.7 }
+    { id: -904, title: "Inscryption", genre: "Strategy", tags: ["Strategy"], hltb_hours: 12, release_year: 2021, difficulty: 5, rating: 8.7 },
+    { id: -905, title: "Outer Wilds", genre: "Adventure", tags: ["Adventure"], hltb_hours: 18, release_year: 2019, difficulty: 5, rating: 9.2 },
+    { id: -906, title: "Ride to Hell: Retribution", genre: "Action", tags: ["Action"], hltb_hours: 7, release_year: 2013, difficulty: 5, rating: 2.0 }
   ];
   return oraclePoolCache;
 }
@@ -1067,14 +1059,23 @@ async function fetchOraclePool() {
 async function moveToWheel() {
   const p = getMyPlayer();
   if (!p) return;
-  if (p.modifiers.aiOraclePct > 0 && (!p.modifiers.aiOracleGames || !p.modifiers.aiOracleGames.length)) {
-    p.modifiers.aiOracleGames = await fetchOraclePool();
-  }
+  p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
   await persistPlayer(p);
 }
 
 function getWheelItems(p) {
+  // Если выпало «Вмешательство Оракула», крутим отдельное мини-колесо случайных игр
+  if (p.modifiers.oracleMiniWheelActive) {
+    const oraclePool = (p.modifiers.aiOracleGames && p.modifiers.aiOracleGames.length)
+      ? p.modifiers.aiOracleGames
+      : oraclePoolCache;
+    const list = oraclePool.length ? oraclePool : [
+      { id: -901, title: "Katana ZERO", genre: "Action", tags: ["Action"], hltb_hours: 5, release_year: 2019, difficulty: 6, rating: 8.8 }
+    ];
+    return list.map(g => ({ game: g, weight: 1, isOracleItem: true, betPts: 0 }));
+  }
+
   const closedIds = new Set(
     state.history
       .filter(h => h.player_id === p.id && (h.status === "completed" || h.status === "dropped"))
@@ -1113,7 +1114,6 @@ function getWheelItems(p) {
   if (!filtered.length) filtered = pool.length ? pool : state.games;
 
   const aiPct = p.modifiers.aiOraclePct || 0;
-  const regularTotalWeight = Math.max(10, filtered.length);
   const items = filtered.map(g => {
     const betPts = state.bets
       .filter(b => b.beneficiary_player_id === p.id && b.game_id === g.id)
@@ -1122,20 +1122,33 @@ function getWheelItems(p) {
   });
 
   if (aiPct > 0) {
-    const oraclePool = (p.modifiers.aiOracleGames && p.modifiers.aiOracleGames.length)
-      ? p.modifiers.aiOracleGames
-      : oraclePoolCache;
-    const pickedOracle = oraclePool && oraclePool.length
-      ? oraclePool[Math.floor(Math.random() * oraclePool.length)]
-      : { id: -Date.now(), title: "Оракул ИИ: Загадочный лот", genre: "Adventure", tags: ["Adventure"], hltb_hours: 12, difficulty: 5, release_year: 2022 };
+    const currentTotalWeight = items.reduce((s, x) => s + x.weight, 0) || 10;
     items.push({
-      game: pickedOracle,
-      weight: (regularTotalWeight * aiPct) / (1 - aiPct),
-      isAi: true,
+      game: { id: "ORACLE_LOT", title: "🔮 Вмешательство Оракула" },
+      weight: (currentTotalWeight * aiPct) / (1 - aiPct),
+      isOracleTrigger: true,
       betPts: 0
     });
   }
   return items;
+}
+
+// Вычисление сектора, который в данный момент находится строго под верхней стрелкой (0 deg)
+function getItemUnderPointer(items, deg) {
+  if (!items || !items.length) return null;
+  const total = items.reduce((s, x) => s + x.weight, 0);
+  if (total <= 0) return items[0];
+  const normWheel = ((deg % 360) + 360) % 360;
+  const pointerAngle = (360 - normWheel) % 360;
+  let acc = 0;
+  for (const it of items) {
+    const slice = (it.weight / total) * 360;
+    if (pointerAngle >= acc && pointerAngle < acc + slice) {
+      return it;
+    }
+    acc += slice;
+  }
+  return items[items.length - 1];
 }
 
 function buildWheelSvg(items) {
@@ -1149,13 +1162,13 @@ function buildWheelSvg(items) {
     const x1 = 170 + 165 * Math.cos(a1), y1 = 170 + 165 * Math.sin(a1);
     const x2 = 170 + 165 * Math.cos(a2), y2 = 170 + 165 * Math.sin(a2);
     const arc = slice > 180 ? 1 : 0;
-    const fill = it.isAi ? "#38bdf8" : (it.betPts > 0 ? "#f59e0b" : COLORS[i % COLORS.length]);
+    const fill = it.isOracleTrigger ? "#0284c7" : (it.betPts > 0 ? "#f59e0b" : COLORS[i % COLORS.length]);
     out += `<path d="M170,170 L${x1.toFixed(1)},${y1.toFixed(1)} A165,165 0 ${arc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${fill}" stroke="#0d1017" stroke-width="1" />`;
     if (slice >= 8) {
       const mid = ((deg + slice / 2 - 90) * Math.PI) / 180;
       const tx = 170 + 108 * Math.cos(mid), ty = 170 + 108 * Math.sin(mid);
       const rot = deg + slice / 2;
-      const label = it.game.title.length > 14 ? it.game.title.slice(0, 13) + "…" : it.game.title;
+      const label = it.game.title.length > 16 ? it.game.title.slice(0, 15) + "…" : it.game.title;
       out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${escapeHtml(label)}</text>`;
     }
     deg += slice;
@@ -1211,11 +1224,13 @@ async function placeRouletteBet() {
   await reloadAll();
 }
 
-function spin30SecWheel() {
+function spinWheelAction() {
   const p = getMyPlayer();
   if (!p || spinning) return;
   const items = getWheelItems(p);
   if (!items.length) return;
+
+  const isMini = !!p.modifiers.oracleMiniWheelActive;
   const total = items.reduce((s, x) => s + x.weight, 0);
   let r = Math.random() * total, idx = 0, acc = 0;
   for (let i = 0; i < items.length; i++) { acc += items[i].weight; if (r <= acc) { idx = i; break; } }
@@ -1225,13 +1240,13 @@ function spin30SecWheel() {
   const center = startDeg + slice / 2;
   const targetMod = (360 - center + 360) % 360;
   const curMod = wheelDeg % 360;
-  const delta = 360 * 14 + ((targetMod - curMod + 360) % 360);
+  const rotations = isMini ? 8 : 14;
+  const delta = 360 * rotations + ((targetMod - curMod + 360) % 360);
 
   spinning = true;
-  const durationMs = 30000;
+  const durationMs = isMini ? 12000 : 30000;
   const startTime = performance.now();
   const startWheel = wheelDeg;
-  let lastTickStep = 0;
   const btn = document.getElementById("spinBtn");
   if (btn) btn.disabled = true;
 
@@ -1240,20 +1255,47 @@ function spin30SecWheel() {
     wheelDeg = startWheel + delta * (1 - Math.pow(1 - t, 3.2));
     const svg = document.getElementById("wheelSvg");
     if (svg) svg.style.transform = `rotate(${wheelDeg}deg)`;
-    const stepNow = Math.floor(wheelDeg / 18);
-    if (stepNow !== lastTickStep) { lastTickStep = stepNow; playTick(); }
+
+    const underItem = getItemUnderPointer(items, wheelDeg);
+    const pointerEl = document.getElementById("wheelPointerLabel");
+    if (pointerEl && underItem) {
+      pointerEl.textContent = underItem.game.title;
+    }
+
     const secLeftEl = document.getElementById("wheelCountdown");
     if (secLeftEl) secLeftEl.textContent = `${Math.max(0, Math.ceil((durationMs - (now - startTime)) / 1000))} сек.`;
-    if (t < 1) requestAnimationFrame(frame);
-    else {
+
+    if (t < 1) {
+      requestAnimationFrame(frame);
+    } else {
       spinning = false;
-      const chosen = items[idx].game;
+      const chosenItem = items[idx];
+
+      // Неиспользованные очки рулетки сгорают при крутке колеса на ход
+      if (!isMini) {
+        p.own_roulette_pts = 0;
+        p.enemy_roulette_pts = 0;
+      }
+
+      // Если выпало «Вмешательство Оракула» — загружаем случайный пул и запускаем мини-колесо
+      if (chosenItem.isOracleTrigger) {
+        fetchOraclePool().then(async (poolGames) => {
+          p.modifiers.aiOracleGames = poolGames;
+          p.modifiers.oracleMiniWheelActive = true;
+          p.modifiers.aiOraclePct = 0;
+          await persistPlayer(p);
+        });
+        return;
+      }
+
+      const chosen = chosenItem.game;
       if (chosen.id < 0) {
         p.modifiers.aiOraclePickedGame = chosen;
         p.active_game_id = chosen.id;
       } else {
         p.active_game_id = chosen.id;
       }
+      p.modifiers.oracleMiniWheelActive = false;
       p.phase = "playing";
       p.elapsed_sec = 0;
       p.timer_running = false;
@@ -1273,6 +1315,7 @@ async function useRerollAction() {
   p.modifiers.rerolls -= 1;
   p.active_game_id = null;
   p.modifiers.aiOraclePickedGame = null;
+  p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
   p.elapsed_sec = 0;
   p.timer_running = false;
@@ -1317,7 +1360,6 @@ function closeEndModal() {
   document.getElementById("endModal").classList.remove("open");
 }
 
-// Бонусные броски за 15ч и далее каждые 10ч с потолком по HLTB
 function calcLongPlayBonusRolls(effectiveHours, hltbHours) {
   const capHours = hltbHours && hltbHours > 0 ? Math.min(effectiveHours, hltbHours) : effectiveHours;
   if (capHours < 15) return 0;
@@ -1338,7 +1380,6 @@ async function confirmEndGame() {
   const activeEv = getActiveGlobalEvent();
   const notes = [];
 
-  // Туман удачи / забвения (случайный модификатор кроме времени)
   let modFactor = 1;
   if (p.modifiers.fogDouble) {
     modFactor = 2;
@@ -1367,7 +1408,6 @@ async function confirmEndGame() {
       notes.push(`Спринт <8ч (+${activeEv.shortHltbBonus})`);
     }
 
-    // Процентные бонусы (включая глобальные с учётом инверсии)
     const invSign = p.modifiers.invert_global_pct_next_turn ? -1 : 1;
     let pctSum = p.modifiers.finalBonusPct || 0;
     if (activeEv) {
@@ -1399,7 +1439,6 @@ async function confirmEndGame() {
     p.points += delta;
     p.streak += 1;
 
-    // Начисление бросков за прохождение игры
     const longBonus = calcLongPlayBonusRolls(actualHours, hltbHours);
     p.rolls += 2 + longBonus;
     if (!p.modifiers.skip_charged_next_win) {
@@ -1411,7 +1450,6 @@ async function confirmEndGame() {
     }
     notes.push(`+${2 + longBonus} обычн.`);
 
-    // 3 игры без дропов -> +3 подлянки в инвентарь
     p.modifiers.no_drop_streak = (p.modifiers.no_drop_streak || 0) + 1;
     if (p.modifiers.no_drop_streak >= 3) {
       p.modifiers.no_drop_streak = 0;
@@ -1430,8 +1468,9 @@ async function confirmEndGame() {
     notes.push(`+${1 + longBonus} обычн.`);
   }
 
-  p.own_roulette_pts += 500;
-  p.enemy_roulette_pts += 500;
+  // Начисляем 500 очков рулетки на следующий ход (действуют только до следующей рулетки!)
+  p.own_roulette_pts = 500;
+  p.enemy_roulette_pts = 500;
 
   await sb.from("game_history").insert({
     player_id: p.id,
@@ -1593,7 +1632,6 @@ async function selectSteamAutocomplete(idx) {
   if (coverEl) coverEl.value = draftGameForm.cover;
   if (ratingEl && draftGameForm.rating) ratingEl.value = draftGameForm.rating;
 
-  // Автоподтяжка среднего времени HLTB через /api/hltb
   const hltbHours = await fetchHltbHours(item.name);
   if (hltbHours) {
     draftGameForm.hltb = String(hltbHours);
@@ -1891,25 +1929,40 @@ function renderProfile() {
       </div>
     `;
   } else if (p.phase === "wheel") {
+    const isMini = !!p.modifiers.oracleMiniWheelActive;
     const items = getWheelItems(p);
+    const currentUnder = getItemUnderPointer(items, wheelDeg);
     const activeBets = state.bets.filter(b => b.beneficiary_player_id === p.id);
+
     stageHtml = `
       <div class="card">
-        <h2>🎡 Рулетка (30 сек.) <span id="wheelCountdown" class="badge special">30 сек.</span></h2>
+        <h2>
+          ${isMini ? "🔮 Мини-колесо Оракула (12 сек.)" : "🎡 Рулетка (30 сек.)"}
+          <span id="wheelCountdown" class="badge special">${isMini ? "12 сек." : "30 сек."}</span>
+        </h2>
+        ${isMini ? `<p class="muted" style="margin-bottom:10px;">Выпало <b>Вмешательство Оракула</b>! Теперь мини-колесо выберет случайную игру из 22 кандидатов.</p>` : ""}
         <div class="wheel-wrap">
+          <div class="pointer-readout">
+            <span class="muted" style="margin-right:6px;">Под стрелкой:</span>
+            <span id="wheelPointerLabel">${escapeHtml(currentUnder ? currentUnder.game.title : "—")}</span>
+          </div>
           <div class="pointer"></div>
-          <div class="wheel-circle"><svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg></div>
+          <div class="wheel-circle ${isMini ? "oracle-mode" : ""}">
+            <svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg>
+          </div>
           ${isReadOnly
             ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} находится на этапе рулетки.</p>`
-            : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spin30SecWheel()" ${spinning ? 'disabled' : ''}>${spinning ? 'Крутится...' : 'Запустить 30-сек. крутку'}</button>`
+            : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spinWheelAction()" ${spinning ? 'disabled' : ''}>
+                 ${spinning ? "Крутится..." : (isMini ? "Крутить мини-колесо Оракула" : "Запустить 30-сек. крутку")}
+               </button>`
           }
         </div>
 
-        ${!isReadOnly ? `
+        ${!isReadOnly && !isMini ? `
           <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
             <h3>⚖️ Усилить вес игры в рулетке</h3>
             <p class="muted" style="margin-bottom:10px;">
-              Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру)
+              Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру; неиспользованные сгорают после крутки!)
             </p>
             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
               <select id="betTargetPlayer">
