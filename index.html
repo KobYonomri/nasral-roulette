@@ -537,9 +537,6 @@
 </div>
 
 <script>
-// Белый кубик в 2 раза медленнее обычного (0.5x скорости накопления/отдачи относительно обычного броска)
-const WHITE_DICE_SPEED_FACTOR = 0.5;
-
 const DS_ASSETS = {
   bonfire: "./assets/bonfire.gif",
   punishedBannerImg: "",
@@ -555,76 +552,96 @@ const DS_ASSETS = {
     redDice: "./assets/icons/slot-dice-red.png"
   },
   effectIcons: {
-    "Мешочек звонких монет": "./assets/icons/small-soul.png",
-    "Сундук казначея": "./assets/icons/big-soul.png",
-    "Благословение отстающего": "./assets/icons/ember.png",
-    "Зеркало чужой удачи": "./assets/icons/king's mirror.png",
-    "Кость вторжений": "./assets/icons/red-eye-orb.png",
-    "Песочные часы судьбы": "./assets/icons/homeward-bone.png",
-    "Скрытый дар оценки": "./assets/icons/green-blossom.png",
-    "Алхимический катализатор": "./assets/icons/transposing-kiln.png",
-    "Эликсир триумфа": "./assets/icons/covetous-silver-serpent-ring.png",
-    "Мягкое приземление": "./assets/icons/ring-of-life-protection.png",
-    "Первая часть знака Квен": "./assets/icons/gower's-ring-of-protection.png",
-    "Вторая часть знака Квен": "./assets/icons/purging-stone.png",
-    "Призыв события на крутку": "./assets/icons/white-sign-soapstone.png",
-    "Укрепление бастиона": "./assets/icons/havel's-ring.png",
-    "Свиток миролюбия": "./assets/icons/alluring-skull.png",
-    "Фолиант запретных знаний": "./assets/icons/sage's-scroll.png",
-    "Весы равновесия": "./assets/icons/rusted-coin.png",
-    "Вихрь забвения": "./assets/icons/rusted-gold-coin.png",
-    "Зов определённых земель": "./assets/icons/roster-of-knights.png",
-    "Аномалия ИИ-оракула": "./assets/icons/small-doll.png",
+    "Маленькая душа": "./assets/icons/small-soul.png",
+    "Большая душа": "./assets/icons/big-soul.png",
+    "Уголь": "./assets/icons/ember.png",
+    "Королевское зеркало": "./assets/icons/king's mirror.png",
+    "Красное око": "./assets/icons/red-eye-orb.png",
+    "Косточка возвращения": "./assets/icons/homeward-bone.png",
+    "Зеленоцвет": "./assets/icons/green-blossom.png",
+    "Транспозиционная печь": "./assets/icons/transposing-kiln.png",
+    "Серебряное кольцо жадного змея": "./assets/icons/covetous-silver-serpent-ring.png",
+    "Кольцо защиты жизни": "./assets/icons/ring-of-life-protection.png",
+    "Кольцо защиты Гора": "./assets/icons/gower's-ring-of-protection.png",
+    "Камень очищения": "./assets/icons/purging-stone.png",
+    "Белый мелок": "./assets/icons/white-sign-soapstone.png",
+    "Кольцо Хавела": "./assets/icons/havel's-ring.png",
+    "Красивый череп": "./assets/icons/alluring-skull.png",
+    "Свиток знатока": "./assets/icons/sage's-scroll.png",
+    "Ржавая монета": "./assets/icons/rusted-coin.png",
+    "Ржавая золотая монета": "./assets/icons/rusted-gold-coin.png",
+    "Список рыцарей": "./assets/icons/roster-of-knights.png",
+    "Маленькая кукла": "./assets/icons/small-doll.png",
     "Сломанная подвеска": "./assets/icons/broken-pendant.png",
-    "Портал в новую эру": "./assets/icons/giant's-kinship.png",
-    "Пакт риска и заряда": "./assets/icons/carthus-bloodring.png",
-    "Алхимический размен": "./assets/icons/eyes-of-firekeeper.png",
-    "Дырявый кошель": "./assets/icons/rubbish.png",
-    "Кровавая клятва": "./assets/icons/calamity-ring.png",
-    "Налог за спешку": "./assets/icons/stone-ring.png",
-    "Туман забвения": "./assets/icons/obscuring-ring.png",
-    "Брешь в стенах": "./assets/icons/jailbreaker's-key.png",
-    "Проклятие осечки": "./assets/icons/symbol-of-avarice.png",
-    "Открытые ворота": "./assets/icons/dried-finger.png",
-    "Тяжесть ноши": "./assets/icons/prisoner's-chain.png",
-    "Налог на азарт": "./assets/icons/rotten-pine-resin.png",
-    "Рикошет коварства": "./assets/icons/champion's-bones.png",
-    "Великое очищение": "./assets/icons/darksign.png",
-    "Карманная кража": "./assets/icons/dung-pie.png",
-    "Испытание кошмаром": "./assets/icons/champion's-tablet.png",
-    "Без заряда": "./assets/icons/undead-bone-shard.png",
-    "Обратный поток событий": "./assets/icons/great-soul-dregs.png",
-    "Вампирская подать": "./assets/icons/ring-of-the-evil-eye.png",
-    "Увядание наград": "./assets/icons/undead-hunter-charm.png",
-    "Подавление усиления": "./assets/icons/lloyd's-talisman.png",
-    "Зеркальный вор": "./assets/icons/yorgh's-ring.png",
-    "Подкидыш ИИ-оракула": "./assets/icons/bouder-heave.png",
-    "Развеивание чар": "./assets/icons/vow-of-silence.png",
-    "Сглаз кубиков": "./assets/icons/twisted-wall-of-life.png",
-    "Лишение белых костей": "./assets/icons/black-separation-crystal.png"
+    "Род гигантов": "./assets/icons/giant's-kinship.png",
+    "Кровавое кольцо Картуса": "./assets/icons/carthus-bloodring.png",
+    "Глаза Хранительницы Огня": "./assets/icons/eyes-of-firekeeper.png",
+    "Мусор": "./assets/icons/rubbish.png",
+    "Кольцо бедствий": "./assets/icons/calamity-ring.png",
+    "Каменное кольцо": "./assets/icons/stone-ring.png",
+    "Кольцо тумана": "./assets/icons/obscuring-ring.png",
+    "Ключ беглого преступника": "./assets/icons/jailbreaker's-key.png",
+    "Символ алчности": "./assets/icons/symbol-of-avarice.png",
+    "Высушенные пальцы": "./assets/icons/dried-finger.png",
+    "Цепь заключённого": "./assets/icons/prisoner's-chain.png",
+    "Гнилая смола": "./assets/icons/rotten-pine-resin.png",
+    "Кости чемпиона": "./assets/icons/champion's-bones.png",
+    "Знак тьмы": "./assets/icons/darksign.png",
+    "Навозный пирог": "./assets/icons/dung-pie.png",
+    "Табличка чемпиона": "./assets/icons/champion's-tablet.png",
+    "Горящий осколок кости": "./assets/icons/undead-bone-shard.png",
+    "Отбросы великой души": "./assets/icons/great-soul-dregs.png",
+    "Кольцо злого глаза": "./assets/icons/ring-of-the-evil-eye.png",
+    "Талисман охотника на нежить": "./assets/icons/undead-hunter-charm.png",
+    "Талисмамн Ллойда": "./assets/icons/lloyd's-talisman.png",
+    "Кольцо Йорга": "./assets/icons/yorgh's-ring.png",
+    "Бросок булыжника": "./assets/icons/bouder-heave.png",
+    "Обет молчания": "./assets/icons/vow-of-silence.png",
+    "Искривлённая стена света": "./assets/icons/twisted-wall-of-life.png",
+    "Чёрный кристалл разделения": "./assets/icons/black-separation-crystal.png"
   }
 };
 
-// Категории в стиле локаций и ковенантов Dark Souls
 const CATEGORIES = {
-  1: { name: "Арена Клинков и Огня", tags: ["Shooter", "Fighting", "Hack-and-Slash", "Beat-em-Up"] },
-  2: { name: "Архивы Лордов и Душ", tags: ["Role-Playing"] },
-  3: { name: "Башни Зодчих и Иллюзий", tags: ["Platform", "Puzzle", "Point-and-Click", "Hidden-Object"] },
-  4: { name: "Цитадель Стражей Картуса", tags: ["Strategy/Tactical", "Strategy", "Tactical", "Tower-Defense", "City-Building"] },
-  5: { name: "Дорога Жертв и Бурь", tags: ["Racing/Driving"] },
-  6: { name: "Осквернённые Глубины и Тьма", tags: ["Horror", "Survival", "Survival-Horror"] },
-  7: { name: "Тропы Пепла и Странствий", tags: ["Adventure", "Action"] }
+  1: { name: "Храм Огня и Клинков", tags: ["Shooter", "Fighting", "Hack-and-Slash", "Beat-em-Up"] },
+  2: { name: "Великие Архивы Лордов", tags: ["Role-Playing"] },
+  3: { name: "Анор Лондо и Зодчие", tags: ["Platform", "Puzzle", "Point-and-Click", "Hidden-Object"] },
+  4: { name: "Катакомбы Картуса", tags: ["Strategy/Tactical", "Strategy", "Tactical", "Tower-Defense", "City-Building"] },
+  5: { name: "Путь Жертв и Бурь", tags: ["Racing/Driving"] },
+  6: { name: "Глубины и Осквернённый Пепел", tags: ["Horror", "Survival", "Survival-Horror"] },
+  7: { name: "Земли Пепла и Странствий", tags: ["Adventure", "Action"] }
 };
 
-// Глобальные события в стиле Dark Souls
 const GLOBAL_EVENT_TEMPLATES = [
   { id: "ge_pre2012", name: "Пламя Первого Пепла", desc: "Реликвии эпохи до 2012 года дают +15% душ (после всех бонусов и штрафов).", hoursMin: 48, hoursMax: 72, pctPre2012: 0.15 },
   { id: "ge_post2012", name: "Эпоха Глубокого Сна", desc: "Творения после 2012 года приносят +10% душ.", hoursMin: 48, hoursMax: 72, pctPost2012: 0.10 },
   { id: "ge_cat_boost", name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ.", hoursMin: 48, hoursMax: 72, pctCategory: 0.10 },
   { id: "ge_short_hltb", name: "Клинок Стремительного Паломника", desc: "Походы с HLTB короче 8 часов приносят дополнительно +7 душ.", hoursMin: 48, hoursMax: 72, shortHltbBonus: 7 },
   { id: "ge_eclipse_invasion", name: "Затмение Тёмных Духов", desc: "Каждому достаётся по 1 вторжению, а белые кубики обращаются в красные (цели выбираются случайно, включая себя).", hoursMin: 48, hoursMax: 72, grantTrapEach: true, whiteToRedRandomTarget: true },
-  { id: "ge_double_white", name: "Благословение Хранительницы Огня", desc: "Завершение игры приносит усиленный заряд для белых бросков.", hoursMin: 48, hoursMax: 72, doubleWhiteReward: true }
+  { id: "ge_double_white", name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт удвоенный белый кубик.", hoursMin: 48, hoursMax: 72, doubleWhiteReward: true }
 ];
+
+const LEGACY_EVENT_RENAME = {
+  "Эхо старой школы": { name: "Пламя Первого Пепла", desc: "Реликвии эпохи до 2012 года дают +15% душ (после всех бонусов и штрафов)." },
+  "Дыхание новой эпохи": { name: "Эпоха Глубокого Сна", desc: "Творения после 2012 года приносят +10% душ." },
+  "Благосклонность гильдии": { name: "Присяга Пути Белых", desc: "Избранная локация дня дарует +10% душ." },
+  "Спринт по короткой тропе": { name: "Клинок Стремительного Паломника", desc: "Походы с HLTB короче 8 часов приносят дополнительно +7 душ." },
+  "Затмение вторжений": { name: "Затмение Тёмных Духов", desc: "Каждому достаётся по 1 вторжению, а белые кубики обращаются в красные (цели выбираются случайно, включая себя)." },
+  "Двойной заряд гильдии": { name: "Благословение Хранительницы Огня", desc: "Завершение игры даёт удвоенный белый кубик." }
+};
+
+function normalizeGlobalEvent(ev) {
+  if (!ev) return null;
+  const catId = ev.categoryId && CATEGORIES[ev.categoryId] ? ev.categoryId : 1;
+  const rename = LEGACY_EVENT_RENAME[ev.name];
+  return {
+    ...ev,
+    name: rename ? rename.name : ev.name,
+    desc: rename ? rename.desc : ev.desc,
+    categoryId: catId,
+    categoryName: CATEGORIES[catId].name
+  };
+}
 
 const WHEEL_COLORS = ["#5c2424", "#6e5120", "#294238", "#352a4d", "#243b4f", "#4a2c3a", "#3d3a24", "#28362c"];
 
@@ -832,7 +849,7 @@ function getActiveGlobalEvent() {
   const now = Date.now();
   for (const pl of state.players) {
     for (const ev of (pl.global_events || [])) {
-      if (ev && ev.expires_at && ev.expires_at > now) return ev;
+      if (ev && ev.expires_at && ev.expires_at > now) return normalizeGlobalEvent(ev);
     }
   }
   return null;
@@ -1130,49 +1147,49 @@ function evaluatePokerHand(dice5) {
   return { branch: "neg", label: freq[0] === 2 ? "Одна пара" : "Старшая карта" };
 }
 
-// Названия эффектов привязаны к названиям из списка пользователя
+// Названия эффектов строго под список иконок
 const FANTASY_EFFECTS = {
   pos: [
-    { name: "Мешочек звонких монет", instant: true, desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
-    { name: "Сундук казначея", instant: true, desc: "Мгновенно даёт +4 очка.", apply: (p) => { p.points += 4; return "+4 очка"; } },
-    { name: "Благословение отстающего", instant: true, desc: "Очки по месту в топе (1-е: +1, 2-е: +3, остальные: +5).", apply: (p) => {
+    { name: "Маленькая душа", instant: true, desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
+    { name: "Большая душа", instant: true, desc: "Мгновенно даёт +4 очка.", apply: (p) => { p.points += 4; return "+4 очка"; } },
+    { name: "Уголь", instant: true, desc: "Очки по месту в топе (1-е: +1, 2-е: +3, остальные: +5).", apply: (p) => {
       const r = getRank(p.id);
       const pts = r === 1 ? 1 : (r === 2 ? 3 : 5);
       p.points += pts;
       return `+${pts} очка (место #${r})`;
     }},
-    { name: "Зеркало чужой удачи", instant: true, desc: "Очки равны числу положительных эффектов другого игрока.", apply: (p, st) => {
+    { name: "Королевское зеркало", instant: true, desc: "Очки равны числу положительных эффектов другого игрока.", apply: (p, st) => {
       const other = st.players.find(x => x.id !== p.id);
       const cnt = other ? other.active_effects.filter(e => e.kind === "pos").length : 0;
       p.points += cnt;
       return `+${cnt} очка за баффы соперника`;
     }},
-    { name: "Кость вторжений", instant: true, desc: "Даёт +1 красный кубик.", apply: (p) => {
+    { name: "Красное око", instant: true, desc: "Даёт +1 красный кубик.", apply: (p) => {
       p.modifiers.trap_rolls += 1;
       return "+1 красный кубик";
     }},
-    { name: "Песочные часы судьбы", instant: false, desc: "Даёт +1 реролл текущей/следующей игры.", apply: (p) => {
+    { name: "Косточка возвращения", instant: false, desc: "Даёт +1 реролл текущей/следующей игры.", apply: (p) => {
       p.modifiers.rerolls += 1;
       return "+1 реролл";
     }},
-    { name: "Скрытый дар оценки", instant: false, desc: "Удваивает случайный параметр оценки игры — раскрывается после прохождения.", apply: (p) => {
+    { name: "Зеленоцвет", instant: false, desc: "Удваивает случайный параметр оценки игры — раскрывается после прохождения.", apply: (p) => {
       const params = ["сложность", "оценку", "год выпуска", "часы HLTB"];
       p.modifiers.hiddenScoreParam = params[Math.floor(Math.random() * params.length)];
       return "Параметр оценки скрыт до конца игры";
     }},
-    { name: "Алхимический катализатор", instant: true, desc: "Улучшает активный эффект (дроп до -10%, очищение +2 заряда, эликсир +10%).", apply: (p) => {
+    { name: "Транспозиционная печь", instant: true, desc: "Улучшает активный эффект (дроп до -10%, защита +2 заряда, кольцо +10%).", apply: (p) => {
       if (p.modifiers.dropPct === 0.25) { p.modifiers.dropPct = 0.10; return "Улучшен дроп до -10%"; }
       if (p.modifiers.finalBonusPct > 0) { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.10).toFixed(2); return "Бонус усилен ещё на +10%"; }
       p.modifiers.blockNegCharges += 2;
       return "Добавлено +2 заряда защиты";
     }},
-    { name: "Эликсир триумфа", instant: false, desc: "+15% очков после всех бонусов и штрафов.", apply: (p) => { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.15).toFixed(2); return "+15% в конце"; } },
-    { name: "Мягкое приземление", instant: false, desc: "Следующий дроп снимет 25% от базы вместо 50%.", apply: (p) => { p.modifiers.dropPct = 0.25; return "Дроп -25%"; } },
-    { name: "Первая часть знака Квен", instant: false, desc: "Блокирует следующий эффект на сброс положительных эффектов.", apply: (p) => {
+    { name: "Серебряное кольцо жадного змея", instant: false, desc: "+15% очков после всех бонусов и штрафов.", apply: (p) => { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.15).toFixed(2); return "+15% в конце"; } },
+    { name: "Кольцо защиты жизни", instant: false, desc: "Следующий дроп снимет 25% от базы вместо 50%.", apply: (p) => { p.modifiers.dropPct = 0.25; return "Дроп -25%"; } },
+    { name: "Кольцо защиты Гора", instant: false, desc: "Блокирует следующий эффект на сброс положительных эффектов.", apply: (p) => {
       p.modifiers.blockRemovePosCharges += 1;
       return "Защита от снятия баффов активна";
     }},
-    { name: "Вторая часть знака Квен", instant: true, desc: "Сбрасывает случайный негативный эффект или блокирует следующий.", apply: (p) => {
+    { name: "Камень очищения", instant: true, desc: "Сбрасывает случайный негативный эффект или блокирует следующий.", apply: (p) => {
       const idx = p.active_effects.findIndex(e => e.kind === "neg");
       if (idx >= 0) {
         const rem = p.active_effects.splice(idx, 1)[0];
@@ -1181,93 +1198,93 @@ const FANTASY_EFFECTS = {
       p.modifiers.blockNegCharges += 1;
       return "Защита от следующего негатива активна";
     }},
-    { name: "Призыв события на крутку", instant: false, desc: "Следующая крутка получает бонус события.", apply: (p) => {
+    { name: "Белый мелок", instant: false, desc: "Следующая крутка получает бонус события.", apply: (p) => {
       const modes = ["pre2012", "post2012", "short8", "cat10"];
       const m = modes[Math.floor(Math.random() * modes.length)];
       const catId = Math.floor(Math.random() * 7) + 1;
       p.modifiers.nextRollEventBoost = { mode: m, catId };
       return `Буст крутки: ${m} (${CATEGORIES[catId].name})`;
     }},
-    { name: "Укрепление бастиона", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => {
+    { name: "Кольцо Хавела", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => {
       p.modifiers.trapCapBonus += 1;
       return "Суточный лимит вторжений +1 (24ч)";
     }},
-    { name: "Свиток миролюбия", instant: false, desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
-    { name: "Фолиант запретных знаний", instant: false, desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
+    { name: "Красивый череп", instant: false, desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
+    { name: "Свиток знатока", instant: false, desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
   ],
   neutral: [
-    { name: "Весы равновесия", instant: true, desc: "+1 за каждый негатив/вторжение и -1 за каждый положительный эффект.", apply: (p) => {
+    { name: "Ржавая монета", instant: true, desc: "+1 за каждый негатив/вторжение и -1 за каждый положительный эффект.", apply: (p) => {
       const neg = p.active_effects.filter(e => e.kind === "neg" || e.kind === "trap").length;
       const pos = p.active_effects.filter(e => e.kind === "pos").length;
       const delta = neg - pos;
       p.points += delta;
-      return `Весы: ${delta >= 0 ? "+" : ""}${delta} очк.`;
+      return `Монета: ${delta >= 0 ? "+" : ""}${delta} очк.`;
     }},
-    { name: "Вихрь забвения", instant: true, desc: "Сбрасывает случайный активный эффект.", apply: (p) => {
+    { name: "Ржавая золотая монета", instant: true, desc: "Сбрасывает случайный активный эффект.", apply: (p) => {
       if (!p.active_effects.length) return "Сбрасывать нечего";
       const idx = Math.floor(Math.random() * p.active_effects.length);
       const rem = p.active_effects.splice(idx, 1)[0];
       return `Сброшен: ${rem.name}`;
     }},
-    { name: "Зов определённых земель", instant: false, desc: "Следующее колесо только из игр случайной категории.", apply: (p) => {
+    { name: "Список рыцарей", instant: false, desc: "Следующее колесо только из игр случайной локации.", apply: (p) => {
       const catId = Math.floor(Math.random() * 7) + 1;
       p.modifiers.wheelCategoryId = catId;
-      return `Категория колеса: ${CATEGORIES[catId].name}`;
+      return `Локация колеса: ${CATEGORIES[catId].name}`;
     }},
-    { name: "Аномалия ИИ-оракула", instant: false, desc: "Добавляет в колесо лот «Вмешательство Оракула» (15%).", apply: (p) => {
+    { name: "Маленькая кукла", instant: false, desc: "Добавляет в колесо лот «Вмешательство Оракула» (15%).", apply: (p) => {
       p.modifiers.aiOraclePct = 0.15;
       return "Лот «Вмешательство Оракула» (15% колеса)";
     }},
     { name: "Сломанная подвеска", instant: false, desc: "Следующее колесо только из игр до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
-    { name: "Портал в новую эру", instant: false, desc: "Следующее колесо только из игр после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
-    { name: "Пакт риска и заряда", instant: false, desc: "За прохождение — медленный белый заряд (0.5x), но следующий обычный бросок — только нейтр./нег.", apply: (p) => {
-      p.modifiers.charged_rolls += WHITE_DICE_SPEED_FACTOR;
+    { name: "Род гигантов", instant: false, desc: "Следующее колесо только из игр после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
+    { name: "Кровавое кольцо Картуса", instant: false, desc: "За прохождение +1 белый кубик, но следующий обычный бросок — только нейтр./нег.", apply: (p) => {
+      p.modifiers.charged_rolls += 1;
       p.modifiers.next_normal_not_positive = true;
-      return `Белый заряд +${WHITE_DICE_SPEED_FACTOR}; след. обычный — только нейтр./нег.`;
+      return "+1 белый кубик; след. обычный — только нейтр./нег.";
     }},
-    { name: "Алхимический размен", instant: true, desc: "Выбор: обменять белый кубик на 3 обычных либо перебросить этот обычный бросок.", apply: (p) => {
-      if ((p.modifiers.charged_rolls || 0) >= 0.5) {
+    { name: "Глаза Хранительницы Огня", instant: true, desc: "Выбор: обменять 1 белый кубик на 3 обычных либо перебросить этот обычный бросок.", apply: (p) => {
+      if ((p.modifiers.charged_rolls || 0) >= 1) {
         p.modifiers.exchange_offer_pending = true;
-        return "Доступен обмен на 3 обычных (или переброс).";
+        return "Доступен обмен: 1 белый ➔ 3 обычных (или переброс).";
       }
       p.rolls += 1;
-      return "Белых зарядов нет — обычный бросок возвращён для переброса.";
+      return "Белых кубиков нет — обычный бросок возвращён для переброса.";
     }}
   ],
   neg: [
-    { name: "Дырявый кошель", instant: true, desc: "Сразу -3 очка.", apply: (p) => { p.points -= 3; return "-3 очка"; } },
-    { name: "Кровавая клятва", instant: false, desc: "Следующий дроп снимет 100% от базы игры.", apply: (p) => { p.modifiers.dropPct = 1.0; return "Дроп снимет 100% базы"; } },
-    { name: "Налог за спешку", instant: false, desc: "-20% очков (порог -10), если прошёл быстрее HLTB более чем на 3 часа.", apply: (p) => { p.modifiers.fastPenalty = true; return "Штраф за спешку активен"; } },
-    { name: "Туман забвения", instant: false, desc: "Один случайный модификатор не учитывается — раскрывается после прохождения.", apply: (p) => {
+    { name: "Мусор", instant: true, desc: "Сразу -3 очка.", apply: (p) => { p.points -= 3; return "-3 очка"; } },
+    { name: "Кольцо бедствий", instant: false, desc: "Следующий дроп снимет 100% от базы игры.", apply: (p) => { p.modifiers.dropPct = 1.0; return "Дроп снимет 100% базы"; } },
+    { name: "Каменное кольцо", instant: false, desc: "-20% очков (порог -10), если прошёл быстрее HLTB более чем на 3 часа.", apply: (p) => { p.modifiers.fastPenalty = true; return "Штраф за спешку активен"; } },
+    { name: "Кольцо тумана", instant: false, desc: "Один случайный модификатор не учитывается — раскрывается после прохождения.", apply: (p) => {
       const modsList = ["бонусы к очкам", "штрафы сложности", "порог дропа"];
       p.modifiers.fogHiddenTarget = modsList[Math.floor(Math.random() * modsList.length)];
       return "Эффект тумана откроется после прохождения";
     }},
-    { name: "Брешь в стенах", instant: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
+    { name: "Ключ беглого преступника", instant: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
       p.modifiers.daily_invasions_received = 0;
       p.active_effects = p.active_effects.filter(e => e.kind !== "trap" && !e.fromTrap);
       return "Активные вторжения сброшены (0/лимит)";
     }},
-    { name: "Проклятие осечки", instant: false, desc: "Следующий положительный эффект может не сработать с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
-    { name: "Открытые ворота", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Лимит вторжений +1 на 24ч"; } },
-    { name: "Тяжесть ноши", instant: false, desc: "Штраф по HLTB: до 10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф «Тяжесть ноши»"; } },
-    { name: "Налог на азарт", instant: false, desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
-    { name: "Рикошет коварства", instant: true, desc: "Применяет на себя любое случайное вторжение.", apply: (p) => {
+    { name: "Символ алчности", instant: false, desc: "Следующий положительный эффект может не сработать с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
+    { name: "Высушенные пальцы", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Лимит вторжений +1 на 24ч"; } },
+    { name: "Цепь заключённого", instant: false, desc: "Штраф по HLTB: до 10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф по длительности"; } },
+    { name: "Гнилая смола", instant: false, desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
+    { name: "Кости чемпиона", instant: true, desc: "Применяет на себя любое случайное вторжение.", apply: (p) => {
       const tr = pickRandomTrap();
       p.active_effects.push({ id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: tr.name, desc: tr.desc });
       return `Рикошет: ${tr.name}`;
     }},
-    { name: "Великое очищение", instant: true, desc: "Снимает все положительные эффекты.", apply: (p) => {
+    { name: "Знак тьмы", instant: true, desc: "Снимает все положительные эффекты.", apply: (p) => {
       if (p.modifiers.blockRemovePosCharges > 0) {
         p.modifiers.blockRemovePosCharges -= 1;
-        return "Защита от снятия баффов заблокировала Великое очищение!";
+        return "Защита от снятия баффов заблокировала Знак тьмы!";
       }
       p.active_effects = p.active_effects.filter(e => e.kind !== "pos");
       p.modifiers.scoreMult = 1;
       p.modifiers.finalBonusPct = 0;
       return "Все положительные эффекты сняты";
     }},
-    { name: "Карманная кража", instant: true, desc: "Теряешь случайный положительный эффект.", apply: (p) => {
+    { name: "Навозный пирог", instant: true, desc: "Теряешь случайный положительный эффект.", apply: (p) => {
       if (p.modifiers.blockRemovePosCharges > 0) {
         p.modifiers.blockRemovePosCharges -= 1;
         return "Защита от снятия баффов заблокировала кражу!";
@@ -1277,19 +1294,19 @@ const FANTASY_EFFECTS = {
       const rem = p.active_effects.splice(idx, 1)[0];
       return `Потерян эффект: ${rem.name}`;
     }},
-    { name: "Испытание кошмаром", instant: false, desc: "Требуется максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
-    { name: "Без заряда", instant: false, desc: "За победу над следующей игрой не даётся белый заряд.", apply: (p) => { p.modifiers.skip_charged_next_win = true; return "Белый заряд за победу отменён"; } },
-    { name: "Обратный поток событий", instant: false, desc: "На следующий ход эффекты глобальных событий меняются на отрицательные.", apply: (p) => { p.modifiers.invert_global_pct_next_turn = true; return "Глобальные события инвертированы"; } }
+    { name: "Табличка чемпиона", instant: false, desc: "Требуется максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
+    { name: "Горящий осколок кости", instant: false, desc: "За победу над следующей игрой не даётся белый кубик.", apply: (p) => { p.modifiers.skip_charged_next_win = true; return "Белый кубик за победу отменён"; } },
+    { name: "Отбросы великой души", instant: false, desc: "На следующий ход эффекты глобальных событий меняются на отрицательные.", apply: (p) => { p.modifiers.invert_global_pct_next_turn = true; return "Глобальные события инвертированы"; } }
   ],
   traps: [
-    { id: "t1", name: "Вампирская подать", kind: "vampire", desc: "Цель получит на 6 очков меньше за игру, а ты +3, когда он пройдёт." },
-    { id: "t2", name: "Увядание наград", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
-    { id: "t3", name: "Подавление усиления", kind: "suppressBoost", desc: "На этот ход один случайный эффект цели на увеличение стоимости текущей игры перестаёт работать." },
-    { id: "t4", name: "Зеркальный вор", kind: "stealCopy", desc: "Копирует активный положительный эффект цели тебе." },
-    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10%) в колесо цели." },
-    { id: "t6", name: "Развеивание чар", kind: "dispel", desc: "Цель теряет случайный положительный эффект." },
-    { id: "t7", name: "Сглаз кубиков", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." },
-    { id: "t8", name: "Лишение белых костей", kind: "noWhite", desc: "Выбранный игрок не получает белые кубики за следующее прохождение." }
+    { id: "t1", name: "Кольцо злого глаза", kind: "vampire", desc: "Цель получит на 6 очков меньше за игру, а ты +3, когда он пройдёт." },
+    { id: "t2", name: "Талисман охотника на нежить", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
+    { id: "t3", name: "Талисмамн Ллойда", kind: "suppressBoost", desc: "На этот ход один случайный эффект цели на увеличение стоимости текущей игры перестаёт работать." },
+    { id: "t4", name: "Кольцо Йорга", kind: "stealCopy", desc: "Копирует активный положительный эффект цели тебе." },
+    { id: "t5", name: "Бросок булыжника", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10%) в колесо цели." },
+    { id: "t6", name: "Обет молчания", kind: "dispel", desc: "Цель теряет случайный положительный эффект." },
+    { id: "t7", name: "Искривлённая стена света", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." },
+    { id: "t8", name: "Чёрный кристалл разделения", kind: "noWhite", desc: "Выбранный игрок не получает белые кубики за следующее прохождение." }
   ]
 };
 
@@ -1348,11 +1365,6 @@ async function acceptDiceEffectCard() {
   await persistPlayer(p);
 }
 
-function formatWhiteCharge(val) {
-  const n = +(val || 0);
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
-}
-
 async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
   if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept) return;
@@ -1362,17 +1374,16 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
     mode = "trap";
   }
 
-  const whiteCharge = p.modifiers.charged_rolls || 0;
   if (!isFreeReroll) {
     if (mode === "normal" && p.rolls <= 0) return;
-    if (mode === "charged" && whiteCharge < 1) return;
+    if (mode === "charged" && p.modifiers.charged_rolls <= 0) return;
     if (mode === "trap" && p.modifiers.trap_rolls <= 0) return;
   }
 
   p.modifiers.exchange_offer_pending = false;
   if (!isFreeReroll) {
     if (mode === "normal") p.rolls -= 1;
-    if (mode === "charged") p.modifiers.charged_rolls = Math.max(0, +(whiteCharge - 1).toFixed(2));
+    if (mode === "charged") p.modifiers.charged_rolls -= 1;
     if (mode === "trap") p.modifiers.trap_rolls -= 1;
     if (p.modifiers.rollTax) p.points -= 1;
   }
@@ -1473,8 +1484,8 @@ async function acceptChargedExchange() {
   const p = getMyPlayer();
   if (!p || !p.modifiers.exchange_offer_pending) return;
   p.modifiers.exchange_offer_pending = false;
-  if ((p.modifiers.charged_rolls || 0) >= 0.5) {
-    p.modifiers.charged_rolls = Math.max(0, +(p.modifiers.charged_rolls - 0.5).toFixed(2));
+  if ((p.modifiers.charged_rolls || 0) >= 1) {
+    p.modifiers.charged_rolls -= 1;
     p.rolls += 3;
   }
   await persistPlayer(p);
@@ -1816,6 +1827,18 @@ function closeEndModal() {
   document.getElementById("endModal").classList.remove("open");
 }
 
+// Обычные кости: спустя 15ч, затем каждые 10ч
+function calcTimeNormalDice(hours) {
+  if (hours < 15) return 0;
+  return 1 + Math.floor((hours - 15) / 10);
+}
+
+// Белые кости: спустя 20ч, затем каждые 15ч
+function calcTimeWhiteDice(hours) {
+  if (hours < 20) return 0;
+  return 1 + Math.floor((hours - 20) / 15);
+}
+
 async function confirmEndGame() {
   const p = getMyPlayer();
   if (!p || !sb) return;
@@ -1831,10 +1854,10 @@ async function confirmEndGame() {
   const notes = [];
 
   if (p.modifiers.hiddenScoreParam) {
-    notes.push(`Скрытый дар раскрыт: усилен параметр «${p.modifiers.hiddenScoreParam}»`);
+    notes.push(`Зеленоцвет раскрыт: усилен параметр «${p.modifiers.hiddenScoreParam}»`);
   }
   if (p.modifiers.fogHiddenTarget) {
-    notes.push(`Туман забвения скрывал: ${p.modifiers.fogHiddenTarget}`);
+    notes.push(`Кольцо тумана скрывало: ${p.modifiers.fogHiddenTarget}`);
   }
 
   let delta = 0;
@@ -1844,12 +1867,12 @@ async function confirmEndGame() {
     if (p.modifiers.fastPenalty && (hltbHours - actualHours) > 3) {
       const pen = Math.min(10, Math.round(pts * 0.2));
       pts -= pen;
-      notes.push(`Налог за спешку (-${pen})`);
+      notes.push(`Каменное кольцо (-${pen})`);
     }
     if (p.modifiers.heavyBurden) {
       const hb = hltbHours <= 10 ? 3 : (hltbHours <= 20 ? 6 : 9);
       pts -= hb;
-      notes.push(`Тяжесть ноши (-${hb})`);
+      notes.push(`Цепь заключённого (-${hb})`);
     }
     if (activeEv?.shortHltbBonus && hltbHours < 8) {
       pts += activeEv.shortHltbBonus;
@@ -1880,22 +1903,25 @@ async function confirmEndGame() {
     delta = Math.max(1, Math.round(pts));
     if (p.modifiers.vampireFrom) {
       delta -= 6;
-      notes.push("Вампирская подать (-6)");
+      notes.push("Кольцо злого глаза (-6)");
       await sb.rpc("claim_vampire_tribute", { p_victim_player_id: p.modifiers.vampireFrom });
     }
 
     p.points += delta;
     p.streak += 1;
 
-    p.rolls += 1;
-    notes.push("+1 обычн.");
+    const timeNorm = calcTimeNormalDice(actualHours);
+    const timeWhite = calcTimeWhiteDice(actualHours);
+
+    p.rolls += 1 + timeNorm;
+    notes.push(`+${1 + timeNorm} обычн.`);
 
     if (!p.modifiers.skip_charged_next_win) {
-      const whiteGain = (activeEv?.doubleWhiteReward ? 1 : 0.5) * (WHITE_DICE_SPEED_FACTOR / 0.5);
-      p.modifiers.charged_rolls = +((p.modifiers.charged_rolls || 0) + whiteGain).toFixed(2);
-      notes.push(`+${formatWhiteCharge(whiteGain)} бел. заряд (0.5x)`);
+      const whiteGain = (activeEv?.doubleWhiteReward ? 2 : 1) + timeWhite;
+      p.modifiers.charged_rolls += whiteGain;
+      notes.push(`+${whiteGain} бел. куб.`);
     } else {
-      notes.push("Без белых зарядов");
+      notes.push("Без белых кубов");
     }
 
     const nextNoDropStreak = (p.modifiers.no_drop_streak || 0) + 1;
@@ -1914,8 +1940,9 @@ async function confirmEndGame() {
     p.streak = 0;
     p.modifiers.no_drop_streak = 0;
 
-    p.rolls += 1;
-    notes.push("+1 обычн.");
+    const timeNorm = calcTimeNormalDice(actualHours);
+    p.rolls += 1 + timeNorm;
+    notes.push(`+${1 + timeNorm} обычн.`);
   }
 
   p.own_roulette_pts = 500;
@@ -2477,12 +2504,12 @@ function renderProfile() {
   const activeGame = getCurrentActiveGame(p);
   const displayName = cleanNickname(p.name);
 
-  const whiteCharge = p.modifiers.charged_rolls || 0;
+  const whiteCount = p.modifiers.charged_rolls || 0;
   const redCount = p.modifiers.trap_rolls || 0;
   const activeInvCount = getActiveInvasionsCount(p);
   const dailyInvCap = getDailyInvasionCap(p);
   const mustAcceptEffect = !!p.last_dice?.pendingAccept;
-  const hasAnyRollsLeft = (p.rolls > 0) || (whiteCharge >= 1) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
+  const hasAnyRollsLeft = (p.rolls > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
 
   const readOnlyBannerHtml = isReadOnly
     ? `<div class="readonly-banner">
@@ -2513,9 +2540,9 @@ function renderProfile() {
           </div>
         ` : ""}
 
-        ${!isReadOnly && p.modifiers.exchange_offer_pending && whiteCharge >= 0.5 ? `
+        ${!isReadOnly && p.modifiers.exchange_offer_pending && whiteCount > 0 ? `
           <div class="item-row" style="border-color:var(--good); margin-bottom:12px;">
-            <div><b>Алхимический размен: отдать 0.5 белого заряда и получить 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
+            <div><b>Глаза Хранительницы Огня: отдать 1 белый кубик и получить 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
             <div style="display:flex; gap:6px;">
               <button class="good" onclick="acceptChargedExchange()">Обменять (3 обычн.)</button>
               <button onclick="declineChargedExchange()">Перебросить</button>
@@ -2527,7 +2554,7 @@ function renderProfile() {
           ? `<p class="muted">Этап броска костей у игрока ${escapeHtml(displayName)}.</p>`
           : `<div style="display:flex; gap:8px; flex-wrap:wrap;">
                <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Обычный (${p.rolls})</button>
-               <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCharge < 1 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Белый куб (${formatWhiteCharge(whiteCharge)} / 0.5x)</button>
+               <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
                <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Красный куб (${redCount})</button>
                <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>К колесу ➔</button>
              </div>`
@@ -2656,7 +2683,7 @@ function renderProfile() {
           </div>
           <div class="kpi">
             ${renderSlotIcon(DS_ASSETS.slotIcons.whiteDice, "✦")}
-            <div><div class="muted">Белые (0.5x)</div><div class="num">${formatWhiteCharge(whiteCharge)}</div></div>
+            <div><div class="muted">Белые</div><div class="num">${whiteCount}</div></div>
           </div>
           <div class="kpi">
             ${renderSlotIcon(DS_ASSETS.slotIcons.redDice, "♦")}
