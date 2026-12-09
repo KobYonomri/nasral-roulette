@@ -3,65 +3,85 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Roulette Tournament — Онлайн</title>
+  <title>NASRAL — Dark Souls Event</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0d1017;
-      --panel: #151924;
-      --panel-2: #1c2231;
-      --border: #2b3348;
-      --text: #eef2f7;
-      --muted: #8c96ab;
-      --accent: #7c5cff;
-      --accent-hover: #9176ff;
-      --good: #22c55e;
+      --bg: #090807;
+      --panel: rgba(18, 16, 14, 0.9);
+      --panel-2: rgba(28, 24, 20, 0.92);
+      --border: #4a3c28;
+      --gold: #c5a059;
+      --gold-bright: #e3c17a;
+      --text: #ece6d8;
+      --muted: #9e9382;
+      --good: #4ade80;
       --bad: #ef4444;
       --trap: #f59e0b;
-      --special: #38bdf8;
+      --special: #60a5fa;
+      --neutral-c: #c084fc;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 48px; }
-    a { color: #a5b4fc; text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to bottom, rgba(9, 8, 7, 0.72), rgba(9, 8, 7, 0.88)),
+        url("./assets/bg-ds.gif");
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: var(--text);
+      font-family: 'Inter', system-ui, sans-serif;
+      min-height: 100vh;
+      padding-bottom: 56px;
+    }
+    h1, h2, h3, .brand {
+      font-family: 'Cinzel', Georgia, serif;
+      letter-spacing: 0.04em;
+    }
 
     header {
-      background: rgba(21, 25, 36, 0.92); backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border); padding: 12px 22px;
+      background: rgba(12, 10, 8, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
       display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
       position: sticky; top: 0; z-index: 30;
     }
-    .brand { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 10px; }
-    .brand span { color: var(--accent); }
+    .brand { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 10px; color: var(--gold-bright); }
     .sync-pill {
+      font-family: 'Inter', sans-serif;
       font-size: 11px; padding: 3px 8px; border-radius: 999px;
-      background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35);
+      background: rgba(74, 222, 128, 0.14); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.35);
     }
-    .sync-pill.err { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }
+    .sync-pill.err { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
 
     .nav-group, .auth-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     button {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      padding: 8px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+      padding: 8px 13px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px;
       transition: 0.15s;
     }
-    button:hover:not(:disabled) { border-color: var(--accent); background: #242b3d; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    button.good { background: rgba(34, 197, 94, 0.16); border-color: var(--good); color: #86efac; }
-    button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--bad); color: #fca5a5; }
-    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-bright); background: #26201a; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary { background: linear-gradient(180deg, #8c6a2b, #5e4416); border-color: var(--gold); color: #fff7e6; }
+    button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #a37d35, #73541c); }
+    button.good { background: rgba(34, 197, 94, 0.15); border-color: rgba(74, 222, 128, 0.5); color: #bbf7d0; }
+    button.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
+    button.active { background: linear-gradient(180deg, #8c6a2b, #5e4416); border-color: var(--gold-bright); color: #fff; }
 
     .player-link {
       background: none; border: none; padding: 0; margin: 0;
-      color: #c4b5fd; font-weight: 700; font-size: inherit; cursor: pointer;
+      color: var(--gold-bright); font-weight: 700; font-size: inherit; cursor: pointer;
       display: inline; text-align: left;
     }
     .player-link:hover { color: #fff; text-decoration: underline; background: none; border: none; }
 
-    .wrap { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .wrap { max-width: 1280px; margin: 22px auto; padding: 0 16px; }
     .board-layout { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
     .profile-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start; }
     @media (max-width: 960px) {
@@ -69,79 +89,161 @@
     }
 
     .card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 16px; margin-bottom: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 0 0 1px rgba(197, 160, 89, 0.12), 0 10px 26px rgba(0, 0, 0, 0.55);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
     }
-    .card h2, .card h3 { font-size: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card h2, .card h3 {
+      font-size: 15px; margin-bottom: 12px; color: var(--gold-bright);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
     .muted { color: var(--muted); font-size: 13px; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-bottom: 16px; }
-    .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-    .kpi .num { font-size: 19px; font-weight: 800; margin-top: 4px; }
+    /* Сцена персонажа у костра */
+    .shrine-stage {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 20px;
+      padding: 16px; border-radius: 8px;
+      background: radial-gradient(circle at 50% 75%, rgba(245, 158, 11, 0.16), rgba(10, 9, 8, 0.85) 70%);
+      border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .bonfire-box {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .bonfire-img {
+      width: 112px; height: 112px; object-fit: contain;
+      filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.45));
+    }
+    .portrait-box {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .portrait-img {
+      max-height: 270px; max-width: 190px; width: auto; height: auto;
+      object-fit: contain; border-radius: 6px;
+      border: 1px solid rgba(197, 160, 89, 0.45);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
+      background: rgba(15, 13, 11, 0.7);
+    }
+    .portrait-placeholder {
+      width: 150px; height: 220px; border-radius: 6px;
+      border: 1px dashed var(--border); background: rgba(15, 13, 11, 0.65);
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 10px; color: var(--muted); font-size: 12px;
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 11px;
+    }
+    .kpi .num { font-size: 18px; font-weight: 800; margin-top: 4px; color: var(--gold-bright); }
 
     .badge {
-      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      display: inline-block; padding: 2px 7px; border-radius: 4px;
       font-size: 11px; font-weight: 700; text-transform: uppercase;
     }
-    .badge.good { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
-    .badge.bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
-    .badge.trap { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
-    .badge.special { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
-    .badge.neutral { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
+    .badge.good { background: rgba(74, 222, 128, 0.15); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.3); }
+    .badge.bad { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge.trap { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge.special { background: rgba(96, 165, 250, 0.16); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.35); }
+    .badge.neutral { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; border: 1px solid rgba(192, 132, 252, 0.35); }
 
     .global-banner {
-      background: linear-gradient(90deg, rgba(124, 92, 255, 0.16), rgba(56, 189, 248, 0.12));
-      border: 1px solid rgba(124, 92, 255, 0.45);
-      border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+      background: linear-gradient(90deg, rgba(197, 160, 89, 0.14), rgba(24, 20, 16, 0.92));
+      border: 1px solid var(--gold);
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
 
-    .dice-row { display: flex; gap: 14px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
-    .die-box { text-align: center; }
-    .die {
-      width: 66px; height: 66px; border-radius: 14px; background: var(--panel-2);
-      border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center;
-      font-size: 25px; font-weight: 900;
+    /* 5 покерных костей + 6-й особый кубик */
+    .poker-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
+    .p-die {
+      width: 52px; height: 52px; border-radius: 8px;
+      background: #171411; border: 1px solid var(--gold);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; font-weight: 800; color: var(--gold-bright);
     }
-    .die.roll { animation: diceSpin 0.4s infinite; border-color: var(--trap); }
-    @keyframes diceSpin {
-      0% { transform: rotate(0deg) scale(1); }
-      50% { transform: rotate(15deg) scale(1.08); }
-      100% { transform: rotate(-12deg) scale(0.96); }
+    .p-die.rolling { animation: shakeDie 0.22s infinite; }
+    .special-die-wrap { display: flex; justify-content: center; margin: 12px 0 14px; }
+    .special-die {
+      width: 82px; height: 82px; border-radius: 10px;
+      background: #14110f; border: 2px solid var(--gold-bright);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 6px; text-align: center; font-size: 11px; font-weight: 700;
+      box-shadow: 0 0 18px rgba(197, 160, 89, 0.28);
+    }
+    .special-die.rolling { animation: shakeDie 0.2s infinite; border-color: var(--trap); }
+    .special-die img { width: 42px; height: 42px; object-fit: contain; margin-bottom: 2px; }
+    @keyframes shakeDie {
+      0% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(-2px, 1px) rotate(-4deg); }
+      75% { transform: translate(2px, -1px) rotate(4deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
     }
 
+    /* Ячейка иконки эффекта + тултип при наведении */
+    .effect-icon-slot {
+      width: 44px; height: 44px; border-radius: 6px;
+      border: 1px solid var(--border); background: #120f0d;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; position: relative; font-size: 18px; color: var(--gold-bright);
+    }
+    .effect-icon-slot img {
+      width: 100%; height: 100%; object-fit: cover; border-radius: 5px;
+    }
+    .hover-tooltip-wrap { position: relative; }
+    .hover-tooltip {
+      display: none;
+      position: fixed;
+      z-index: 80;
+      max-width: 280px;
+      background: #120f0d;
+      border: 1px solid var(--gold);
+      border-radius: 6px;
+      padding: 8px 10px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .hover-tooltip-wrap:hover .hover-tooltip { display: block; }
+
+    /* Колесо в стиле Dark Souls */
     .wheel-wrap { display: flex; flex-direction: column; align-items: center; }
     .pointer-readout {
-      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel-2); border: 1px solid var(--gold); border-radius: 6px;
       padding: 6px 16px; margin-bottom: 10px; font-size: 14px; font-weight: 700;
-      min-height: 34px; display: flex; align-items: center; justify-content: center;
+      color: var(--gold-bright); min-height: 34px; display: flex; align-items: center; justify-content: center;
       text-align: center; max-width: 100%;
     }
     .pointer {
       width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
-      border-top: 22px solid #f43f5e; margin-bottom: -8px; z-index: 5;
+      border-top: 22px solid var(--gold-bright); margin-bottom: -8px; z-index: 5;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.8));
     }
     .wheel-circle {
       width: 340px; height: 340px; max-width: 84vw; max-height: 84vw;
-      border-radius: 50%; border: 4px solid var(--border); overflow: hidden;
-      background: #10131b; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+      border-radius: 50%; border: 4px solid var(--gold); overflow: hidden;
+      background: #0d0b09;
+      box-shadow: 0 0 0 3px #2b2215, 0 14px 32px rgba(0,0,0,0.75);
     }
     .wheel-circle.oracle-mode {
       border-color: var(--special);
-      box-shadow: 0 0 28px rgba(56, 189, 248, 0.35);
+      box-shadow: 0 0 28px rgba(96, 165, 250, 0.35);
     }
     svg#wheelSvg { width: 100%; height: 100%; transform-origin: 50% 50%; }
 
     .item-row {
-      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
       padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
     .feed-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .review-box {
-      margin-top: 6px; padding: 7px 10px; border-left: 3px solid var(--accent);
-      background: rgba(13, 16, 23, 0.55); border-radius: 0 6px 6px 0; font-size: 12px;
+      margin-top: 6px; padding: 7px 10px; border-left: 2px solid var(--gold);
+      background: rgba(9, 8, 7, 0.65); border-radius: 0 4px 4px 0; font-size: 12px;
     }
-    .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; }
+    .timer { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0; color: var(--gold-bright); }
 
     .rec-item {
       padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px;
@@ -149,8 +251,8 @@
     }
     .rec-item:last-child { border-bottom: none; }
     .rec-thumb {
-      width: 56px; height: 32px; object-fit: cover; border-radius: 5px;
-      background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
+      width: 58px; height: 34px; object-fit: cover; border-radius: 4px;
+      background: #120f0d; border: 1px solid var(--gold); flex-shrink: 0;
       display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px;
     }
 
@@ -159,25 +261,28 @@
     th { color: var(--muted); font-weight: 600; }
 
     input, select, textarea {
-      background: #10131c; color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%;
+      background: #0d0b09; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 13px; width: 100%;
     }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
+
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none;
       align-items: center; justify-content: center; z-index: 60; padding: 16px;
     }
     .modal-bg.open { display: flex; }
     .modal {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      background: #14110f; border: 1px solid var(--gold); border-radius: 10px;
       padding: 20px; max-width: 460px; width: 100%;
     }
     .game-thumb {
-      width: 72px; height: 40px; object-fit: cover; border-radius: 6px;
-      background: var(--panel-2); border: 1px solid var(--border); flex-shrink: 0;
+      width: 74px; height: 42px; object-fit: cover; border-radius: 4px;
+      background: #120f0d; border: 1px solid var(--gold); flex-shrink: 0;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.6);
     }
     .readonly-banner {
-      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #bae6fd; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;
+      background: rgba(197, 160, 89, 0.12); border: 1px solid var(--gold);
+      color: var(--gold-bright); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       font-size: 13px;
     }
@@ -186,8 +291,8 @@
     @media (max-width: 640px) { .search-ac-wrap { grid-column: span 1; } }
     .ac-dropdown {
       position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 50;
-      background: #181e2c; border: 1px solid var(--accent); border-radius: 10px;
-      box-shadow: 0 14px 32px rgba(0,0,0,0.65); max-height: 290px; overflow-y: auto;
+      background: #171411; border: 1px solid var(--gold); border-radius: 8px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.75); max-height: 290px; overflow-y: auto;
       display: none;
     }
     .ac-dropdown.open { display: block; }
@@ -196,10 +301,10 @@
       border-bottom: 1px solid var(--border); cursor: pointer; transition: 0.12s;
     }
     .ac-item:last-child { border-bottom: none; }
-    .ac-item:hover { background: #252e42; }
+    .ac-item:hover { background: #26201a; }
     .ac-item img {
       width: 72px; height: 34px; object-fit: cover; border-radius: 4px;
-      background: #0d1017; flex-shrink: 0;
+      background: #090807; flex-shrink: 0;
     }
     .ac-status { padding: 9px 12px; font-size: 12px; color: var(--muted); }
   </style>
@@ -208,7 +313,7 @@
 
 <header>
   <div class="brand">
-    🎲 <span>NASRAL</span> EVENT
+    🔥 <span>NASRAL</span> • DARK SOULS
     <span id="syncStatus" class="sync-pill">Подключение...</span>
   </div>
   <div class="nav-group">
@@ -223,7 +328,7 @@
 </header>
 
 <div class="wrap">
-  <div id="errBanner" class="card" style="display:none; border-color:var(--bad); color:#fca5a5;"></div>
+  <div id="errBanner" class="card" style="display:none; border-color:var(--bad); color:#fecaca;"></div>
   <div id="globalEventBar"></div>
   <div id="tab-board"></div>
   <div id="tab-profile" style="display:none;"></div>
@@ -252,7 +357,7 @@
         <label class="muted">Пароль (минимум 6 символов):</label>
         <input id="authPassword" type="password" required minlength="6" placeholder="••••••••" style="margin-top:4px;" />
       </div>
-      <div id="authError" class="muted" style="color:#f87171; margin-bottom:10px;"></div>
+      <div id="authError" class="muted" style="color:#fca5a5; margin-bottom:10px;"></div>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" onclick="closeAuthModal()">Отмена</button>
         <button type="submit" id="authSubmitBtn" class="primary">Войти</button>
@@ -278,6 +383,65 @@
 </div>
 
 <script>
+// Пути к твоим ассетам в репозитории
+const DS_ASSETS = {
+  bonfire: "./assets/bonfire.gif",
+  portraits: [
+    "./assets/portraits/player-1.png",
+    "./assets/portraits/player-2.png",
+    "./assets/portraits/player-3.png"
+  ],
+  effectIcons: {
+    "Кольцо с серебряным змеем": "./assets/icons/silver-serpent-ring.png",
+    "Большая душа гордого рыцаря": "./assets/icons/soul-proud-knight.png",
+    "Уголь / Человеческая фигурка": "./assets/icons/human-effigy.png",
+    "Осколок души хранительницы огня": "./assets/icons/fire-keeper-soul.png",
+    "Красное око": "./assets/icons/red-eye-orb.png",
+    "Кость возвращения": "./assets/icons/homeward-bone.png",
+    "Скрытый дар оценки": "./assets/icons/hidden-boon.png",
+    "Алхимический катализатор": "./assets/icons/catalytic-resin.png",
+    "Эликсир триумфа": "./assets/icons/divine-blessing.png",
+    "Мягкое приземление": "./assets/icons/prism-stone.png",
+    "Защита от снятия баффов": "./assets/icons/steel-protection.png",
+    "Очищение / Снятие порчи": "./assets/icons/purging-stone.png",
+    "Призыв события на крутку": "./assets/icons/coiled-sword.png",
+    "Укрепление бастиона": "./assets/icons/havels-ring.png",
+    "Свиток миролюбия": "./assets/icons/alluring-skull.png",
+    "Фолиант запретных знаний": "./assets/icons/crystal-scroll.png",
+    "Весы равновесия": "./assets/icons/coins-balance.png",
+    "Вихрь забвения": "./assets/icons/soul-vessel.png",
+    "Зов определённых земель": "./assets/icons/way-of-white.png",
+    "Аномалия ИИ-оракула": "./assets/icons/black-eye-orb.png",
+    "Сломанная подвеска": "./assets/icons/broken-pendant.png",
+    "Портал в новую эру": "./assets/icons/ember-stone.png",
+    "Пакт риска и заряда": "./assets/icons/blood-pact.png",
+    "Алхимический размен": "./assets/icons/repair-powder.png",
+    "Дырявый кошель": "./assets/icons/rubbish.png",
+    "Кровавая клятва": "./assets/icons/sacrifice-ring.png",
+    "Налог за спешку": "./assets/icons/lloyds-talisman.png",
+    "Туман забвения": "./assets/icons/fog-ring.png",
+    "Брешь в стенах": "./assets/icons/master-key.png",
+    "Проклятие осечки": "./assets/icons/egg-vermifuge.png",
+    "Открытые ворота": "./assets/icons/dried-finger.png",
+    "Тяжесть ноши": "./assets/icons/prisoner-chain.png",
+    "Налог на азарт": "./assets/icons/rotten-pine-resin.png",
+    "Рикошет коварства": "./assets/icons/mirror-crystal.png",
+    "Великое очищение": "./assets/icons/darksign.png",
+    "Карманная кража": "./assets/icons/dung-pie.png",
+    "Испытание кошмаром": "./assets/icons/red-tearstone.png",
+    "Без заряда": "./assets/icons/ash-remains.png",
+    "Обратный поток событий": "./assets/icons/abyss-core.png",
+    "Вампирская подать": "./assets/icons/evil-eye-ring.png",
+    "Увядание наград": "./assets/icons/withered-fragment.png",
+    "Подавление усиления": "./assets/icons/poison-knife.png",
+    "Зеркальный вор": "./assets/icons/mimic-ring.png",
+    "Подкидыш ИИ-оракула": "./assets/icons/black-firebomb.png",
+    "Развеивание чар": "./assets/icons/purple-moss.png",
+    "Сглаз кубиков": "./assets/icons/transient-curse.png",
+    "Лишение белых костей": "./assets/icons/black-separation.png"
+  }
+};
+
 const CATEGORIES = {
   1: { name: "Земли Стрелков и Клинков", tags: ["Shooter", "Fighting", "Hack-and-Slash", "Beat-em-Up"] },
   2: { name: "Королевства Ролевых Игр", tags: ["Role-Playing"] },
@@ -288,66 +452,47 @@ const CATEGORIES = {
   7: { name: "Тропы Приключений", tags: ["Adventure", "Action"] }
 };
 
+// 6 глобальных событий (шанс 25% в день при отсутствии активного, длительность 48–72 ч)
 const GLOBAL_EVENT_TEMPLATES = [
   {
     id: "ge_pre2012",
     name: "Эхо старой школы",
     desc: "Игры до 2012 года дают +15% очков (после всех бонусов и штрафов).",
-    hoursMin: 48,
-    hoursMax: 72,
-    pctPre2012: 0.15
+    hoursMin: 48, hoursMax: 72, pctPre2012: 0.15
   },
   {
     id: "ge_post2012",
     name: "Дыхание новой эпохи",
     desc: "Игры после 2012 года дают +10% очков.",
-    hoursMin: 48,
-    hoursMax: 72,
-    pctPost2012: 0.10
+    hoursMin: 48, hoursMax: 72, pctPost2012: 0.10
   },
   {
     id: "ge_cat_boost",
     name: "Благосклонность гильдии",
     desc: "Случайная категория приносит +10% очков.",
-    hoursMin: 48,
-    hoursMax: 72,
-    pctCategory: 0.10
+    hoursMin: 48, hoursMax: 72, pctCategory: 0.10
   },
   {
     id: "ge_short_hltb",
     name: "Спринт по короткой тропе",
     desc: "Игры с HLTB меньше 8 часов дают дополнительно +7 очков.",
-    hoursMin: 48,
-    hoursMax: 72,
-    shortHltbBonus: 7
+    hoursMin: 48, hoursMax: 72, shortHltbBonus: 7
   },
   {
-    id: "ge_all_traps",
-    name: "Всеобщий заговор",
-    desc: "Все игроки получают по 1 случайной подлянке в инвентарь.",
-    hoursMin: 48,
-    hoursMax: 72,
-    grantTrapEach: true
+    id: "ge_eclipse_invasion",
+    name: "Затмение вторжений",
+    desc: "Всем выдаётся по 1 случайному вторжению, а все белые кубики меняются на красные (цели выбираются случайно, включая себя).",
+    hoursMin: 48, hoursMax: 72, grantTrapEach: true, whiteToRedRandomTarget: true
   },
   {
-    id: "ge_charged_to_traps",
-    name: "Затмение зарядов",
-    desc: "Все заряженные броски меняются на броски подлянок, цели выбираются случайно.",
-    hoursMin: 36,
-    hoursMax: 36,
-    chargedToTrapRandomTarget: true
-  },
-  {
-    id: "ge_double_charged",
+    id: "ge_double_white",
     name: "Двойной заряд гильдии",
-    desc: "За прохождение игры даётся 2 заряженных броска вместо 1.",
-    hoursMin: 36,
-    hoursMax: 36,
-    doubleChargedReward: true
+    desc: "За прохождение игры даётся 2 белых кубика вместо 1.",
+    hoursMin: 48, hoursMax: 72, doubleWhiteReward: true
   }
 ];
 
-const COLORS = ["#6366f1","#8b5cf6","#ec4899","#f43f5e","#f97316","#eab308","#22c55e","#14b8a6","#06b6d4","#3b82f6"];
+const WHEEL_COLORS = ["#5c2424", "#6e5120", "#294238", "#352a4d", "#243b4f", "#4a2c3a", "#3d3a24", "#28362c"];
 
 const cfg = window.EVENT_CONFIG || {};
 const hasSupabase = cfg.supabaseUrl && !cfg.supabaseUrl.includes("ВСТАВЬ_СЮДА") && cfg.supabaseAnonKey && !cfg.supabaseAnonKey.includes("ВСТАВЬ_СЮДА");
@@ -370,21 +515,12 @@ let state = {
   bets: []
 };
 
-let draftGameForm = {
-  title: "",
-  cat: "1",
-  hltb: "",
-  year: "",
-  diff: "",
-  rating: "",
-  cover: ""
-};
-
+let draftGameForm = { title: "", cat: "1", hltb: "", year: "", diff: "", rating: "", cover: "" };
 let authMode = "login";
 let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
-let rolling = false;
+let rollingStep = 0; // 0 = покой, 1 = крутятся 5 костей, 2 = крутится 6-й кубик
 let acTimer = null;
 let acResults = [];
 let oraclePoolCache = [];
@@ -462,7 +598,6 @@ function getSeriesInfo(game) {
   return { key: "single_" + normTitle + "_" + (game.id || ""), order: game.release_year || 9999 };
 }
 
-// Сбалансированная формула расчёта базовых очков с учётом HLTB и реального времени
 function hoursToCurvePoints(hours) {
   const h = Math.max(0.5, hours);
   const seg1 = Math.min(20, h) * 5.5;
@@ -474,14 +609,10 @@ function hoursToCurvePoints(hours) {
 function calcBasePoints(actualHours, hltbHours) {
   const hltb = Math.max(1, parseFloat(hltbHours) || 10);
   const actual = actualHours != null && actualHours > 0 ? parseFloat(actualHours) : hltb;
-
   if (actual < hltb) {
-    // Быстрее HLTB: средневзвешенное (чтобы быстрый финиш в длинной игре не давал 20 очков, но и не 250)
     const refHours = actual * 0.65 + hltb * 0.35;
     return Math.max(15, Math.round(hoursToCurvePoints(refHours)));
   }
-
-  // В срок или дольше HLTB: основа по HLTB + небольшой убывающий хвост за пересиженные часы (макс +12)
   const overtime = Math.max(0, actual - hltb);
   const overtimeBonus = Math.min(12, overtime * 0.35);
   return Math.max(15, Math.round(hoursToCurvePoints(hltb) + overtimeBonus));
@@ -489,8 +620,8 @@ function calcBasePoints(actualHours, hltbHours) {
 
 function defaultMods() {
   return {
-    charged_rolls: 0,
-    trap_rolls: 0,
+    charged_rolls: 0, // белые кубики
+    trap_rolls: 0,    // красные кубики (вторжения)
     no_drop_streak: 0,
     next_normal_not_positive: false,
     skip_charged_next_win: false,
@@ -512,8 +643,9 @@ function defaultMods() {
     rollTax: false,
     jinxNextRoll: false,
     fumbleChance50: false,
-    fogDouble: false,
-    fogZero: false,
+    fogHiddenTarget: null,
+    hiddenScoreParam: null,
+    nextRollEventBoost: null,
     trapCapBonus: 0,
     trapCapPenalty: 0,
     wheelCategoryId: null,
@@ -521,7 +653,9 @@ function defaultMods() {
     aiOraclePct: 0,
     vampireFrom: null,
     witherMods: false,
-    silenceNextPos: false
+    silenceNextPos: false,
+    blockRemovePosCharges: 0,
+    blockNegCharges: 0
   };
 }
 
@@ -576,13 +710,11 @@ async function checkDailyGlobalEvent() {
   );
   if (active || alreadyRolledToday) return;
 
-  // 25% шанс каждый день, если нет другого активного глобального события
+  // 25% шанс каждый день при отсутствии активного глобального события
   if (Math.random() > 0.25) return;
 
   const tpl = GLOBAL_EVENT_TEMPLATES[Math.floor(Math.random() * GLOBAL_EVENT_TEMPLATES.length)];
-  const durHours = tpl.hoursMin === tpl.hoursMax
-    ? tpl.hoursMin
-    : Math.floor(Math.random() * (tpl.hoursMax - tpl.hoursMin + 1)) + tpl.hoursMin;
+  const durHours = Math.floor(Math.random() * (tpl.hoursMax - tpl.hoursMin + 1)) + tpl.hoursMin;
   const randomCatId = Math.floor(Math.random() * 7) + 1;
 
   const ev = {
@@ -596,8 +728,8 @@ async function checkDailyGlobalEvent() {
     pctPost2012: tpl.pctPost2012 || 0,
     pctCategory: tpl.pctCategory || 0,
     shortHltbBonus: tpl.shortHltbBonus || 0,
-    doubleChargedReward: !!tpl.doubleChargedReward,
-    chargedToTrapRandomTarget: !!tpl.chargedToTrapRandomTarget,
+    doubleWhiteReward: !!tpl.doubleWhiteReward,
+    whiteToRedRandomTarget: !!tpl.whiteToRedRandomTarget,
     expires_at: Date.now() + durHours * 3600 * 1000
   };
 
@@ -753,7 +885,7 @@ async function submitAuth(e) {
       closeAuthModal();
       await reloadAll();
     } else {
-      errEl.style.color = "#4ade80";
+      errEl.style.color = "#86efac";
       errEl.textContent = "Аккаунт создан! Если включено подтверждение почты — проверь ящик, затем войди.";
     }
   }
@@ -813,135 +945,187 @@ function getRank(playerId) {
   return sorted.findIndex(p => p.id === playerId) + 1;
 }
 
+function getEffectIconHtml(name, fallbackSymbol = "✦") {
+  const src = DS_ASSETS.effectIcons[name];
+  if (src) {
+    return `<div class="effect-icon-slot"><img src="${escapeHtml(src)}" alt="${escapeHtml(name)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';" /><span style="display:none;">${fallbackSymbol}</span></div>`;
+  }
+  return `<div class="effect-icon-slot"><span>${fallbackSymbol}</span></div>`;
+}
+
+// Оценка 5 покерных костей: возвращает "pos" | "neutral" | "neg" и название комбинации
+function evaluatePokerHand(dice5) {
+  const counts = {};
+  for (const v of dice5) counts[v] = (counts[v] || 0) + 1;
+  const freq = Object.values(counts).sort((a, b) => b - a);
+  const sorted = [...dice5].sort((a, b) => a - b);
+  const isStraight = sorted.every((val, i) => i === 0 || val === sorted[i - 1] + 1);
+
+  if (freq[0] >= 4 || (freq[0] === 3 && freq[1] === 2) || isStraight) {
+    return { branch: "pos", label: isStraight ? "Стрит" : (freq[0] === 4 ? "Каре" : "Фулл-хаус") };
+  }
+  if (freq[0] === 3 || (freq[0] === 2 && freq[1] === 2)) {
+    return { branch: "neutral", label: freq[0] === 3 ? "Сет" : "Две пары" };
+  }
+  return { branch: "neg", label: freq[0] === 2 ? "Одна пара" : "Старшая карта" };
+}
+
 const FANTASY_EFFECTS = {
-  posInstant: [
-    { name: "Мешочек звонких монет", desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
-    { name: "Сундук казначея", desc: "Мгновенно даёт +4 очка.", apply: (p) => { p.points += 4; return "+4 очка"; } },
-    { name: "Благословение отстающего", desc: "Очки по позиции в топе (1 место: +1, 2 место: +3, остальные: +5).", apply: (p) => {
+  pos: [
+    { name: "Кольцо с серебряным змеем", desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
+    { name: "Большая душа гордого рыцаря", desc: "Мгновенно даёт +4 очка.", apply: (p) => { p.points += 4; return "+4 очка"; } },
+    { name: "Уголь / Человеческая фигурка", desc: "Очки по месту в топе (1-е: +1, 2-е: +3, остальные: +5).", apply: (p) => {
       const r = getRank(p.id);
       const pts = r === 1 ? 1 : (r === 2 ? 3 : 5);
       p.points += pts;
       return `+${pts} очка (место #${r})`;
     }},
-    { name: "Зеркало чужой удачи", desc: "Очки равны числу положительных эффектов другого игрока.", apply: (p, st) => {
+    { name: "Осколок души хранительницы огня", desc: "Очки равны числу положительных эффектов другого игрока.", apply: (p, st) => {
       const other = st.players.find(x => x.id !== p.id);
       const cnt = other ? other.active_effects.filter(e => e.kind === "pos").length : 0;
       p.points += cnt;
       return `+${cnt} очка за баффы соперника`;
     }},
-    { name: "Укрепление бастиона", desc: "Лимит подлянок на тебе уменьшен на 1 на этот ход.", apply: (p) => { p.modifiers.trapCapPenalty += 1; return "Лимит подлянок -1"; } },
-    { name: "Кость подлянок", desc: "Даёт +1 бросок подлянок.", apply: (p) => {
+    { name: "Красное око", desc: "Даёт +1 красный кубик (бросок вторжения).", apply: (p) => {
       p.modifiers.trap_rolls += 1;
-      return "+1 бросок подлянок";
-    }}
-  ],
-  posAuto: [
-    { name: "Мягкое приземление", desc: "Следующий дроп снимет 25% от максимальной стоимости вместо 50%.", apply: (p) => { p.modifiers.dropPct = 0.25; return "Дроп -25%"; } },
-    { name: "Туман великой удачи", desc: "Один случайный модификатор (кроме времени) удвоится после прохождения.", apply: (p) => { p.modifiers.fogDouble = true; return "Туман удачи активен"; } },
-    { name: "Алхимический катализатор", desc: "Улучшает положительный эффект (дроп до 10% или бонус до +25%).", apply: (p) => {
-      if (p.modifiers.dropPct === 0.25) { p.modifiers.dropPct = 0.10; return "Дроп улучшен до 10%"; }
-      p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.25).toFixed(2);
-      return "Бонус +25% к стоимости игры";
+      return "+1 красный кубик";
     }},
-    { name: "Знак Квен", desc: "Блокирует следующую или уже активную подлянку.", apply: (p) => {
-      const negIdx = p.active_effects.findIndex(e => e.kind === "neg" || e.kind === "trap");
-      if (negIdx >= 0) {
-        const removed = p.active_effects.splice(negIdx, 1)[0];
-        return `Снят эффект: ${removed.name}`;
-      }
-      p.active_effects.push({ id: Date.now(), kind: "pos", name: "Знак Квен", desc: "Защищает от следующей подлянки." });
-      return "Щит Квен активирован";
-    }}
-  ],
-  posWheel: [
+    { name: "Кость возвращения", desc: "Даёт +1 реролл следующей игры.", apply: (p) => {
+      p.modifiers.rerolls += 1;
+      return "+1 реролл";
+    }},
+    { name: "Скрытый дар оценки", desc: "Удваивает (или усиливает с катализатором) случайный параметр оценки игры — раскрывается после прохождения.", apply: (p) => {
+      const params = ["сложность", "оценку", "год выпуска", "часы HLTB"];
+      p.modifiers.hiddenScoreParam = params[Math.floor(Math.random() * params.length)];
+      return "Параметр оценки скрыт до конца игры";
+    }},
+    { name: "Алхимический катализатор", desc: "Улучшает 1 случайный активный эффект (дроп до -10%, очищение до 2 зарядов, эликсир до +25%, дар оценки до x2.5).", apply: (p) => {
+      if (p.modifiers.dropPct === 0.25) { p.modifiers.dropPct = 0.10; return "Улучшен дроп до -10%"; }
+      if (p.modifiers.finalBonusPct > 0) { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.10).toFixed(2); return "Бонус усилен до +25%"; }
+      p.modifiers.blockNegCharges += 2;
+      return "Добавлено +2 заряда очистки/защиты";
+    }},
     { name: "Эликсир триумфа", desc: "+15% очков после всех бонусов и штрафов.", apply: (p) => { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.15).toFixed(2); return "+15% в конце"; } },
+    { name: "Мягкое приземление", desc: "Следующий дроп снимет 25% от базы вместо 50%.", apply: (p) => { p.modifiers.dropPct = 0.25; return "Дроп -25%"; } },
+    { name: "Защита от снятия баффов", desc: "Блокирует следующий эффект на сброс положительных эффектов (с негативного кубика или вторжения).", apply: (p) => {
+      p.modifiers.blockRemovePosCharges += 1;
+      return "Защита от снятия баффов активна";
+    }},
+    { name: "Очищение / Снятие порчи", desc: "Сбрасывает случайный негативный эффект на тебе; если таких нет — блокирует следующий негативный эффект.", apply: (p) => {
+      const idx = p.active_effects.findIndex(e => e.kind === "neg");
+      if (idx >= 0) {
+        const rem = p.active_effects.splice(idx, 1)[0];
+        return `Снят негатив: ${rem.name}`;
+      }
+      p.modifiers.blockNegCharges += 1;
+      return "Защита от следующего негатива активна";
+    }},
+    { name: "Призыв события на крутку", desc: "Следующая крутка получает эффект одного из глобальных событий (до 2012 +15%, после 2012 +10%, <8ч +7, категория +10%).", apply: (p) => {
+      const modes = ["pre2012", "post2012", "short8", "cat10"];
+      const m = modes[Math.floor(Math.random() * modes.length)];
+      const catId = Math.floor(Math.random() * 7) + 1;
+      p.modifiers.nextRollEventBoost = { mode: m, catId };
+      return `Буст крутки: ${m} (${CATEGORIES[catId].name})`;
+    }},
+    { name: "Укрепление бастиона", desc: "Уменьшает суточный лимит отправки вторжений на 1 на сутки.", apply: (p) => { p.modifiers.trapCapPenalty += 1; return "Суточный лимит вторжений -1 (24ч)"; } },
     { name: "Свиток миролюбия", desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
-    { name: "Фолиант запретных знаний", desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } },
-    { name: "Песочные часы судьбы", desc: "Даёт +1 реролл следующей игры.", apply: (p) => { p.modifiers.rerolls += 1; return "+1 реролл"; } }
+    { name: "Фолиант запретных знаний", desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
   ],
   neutral: [
-    { name: "Весы равновесия", desc: "+1 за каждый негативный эффект и -1 за каждый положительный.", apply: (p) => {
+    { name: "Весы равновесия", desc: "+1 за каждый негативный/вторжение и -1 за каждый положительный эффект.", apply: (p) => {
       const neg = p.active_effects.filter(e => e.kind === "neg" || e.kind === "trap").length;
       const pos = p.active_effects.filter(e => e.kind === "pos").length;
       const delta = neg - pos;
       p.points += delta;
       return `Весы: ${delta >= 0 ? "+" : ""}${delta} очк.`;
     }},
-    { name: "Вихрь забвения", desc: "Сбрасывает случайный эффект.", apply: (p) => {
+    { name: "Вихрь забвения", desc: "Сбрасывает случайный эффект, кроме глобальных событий.", apply: (p) => {
       if (!p.active_effects.length) return "Сбрасывать нечего";
       const idx = Math.floor(Math.random() * p.active_effects.length);
       const rem = p.active_effects.splice(idx, 1)[0];
       return `Сброшен: ${rem.name}`;
     }},
-    { name: "Зов определённых земель", desc: "Следующее колесо состоит только из игр случайной категории (1–7).", apply: (p) => {
+    { name: "Зов определённых земель", desc: "Следующее колесо только из игр случайной категории (1–7).", apply: (p) => {
       const catId = Math.floor(Math.random() * 7) + 1;
       p.modifiers.wheelCategoryId = catId;
       return `Категория колеса: ${CATEGORIES[catId].name}`;
     }},
-    { name: "Аномалия ИИ-оракула", desc: "В колесе появляется лот «Вмешательство Оракула» (15% колеса). Если выпадет — запустит мини-колесо случайных игр.", apply: (p) => {
+    { name: "Аномалия ИИ-оракула", desc: "Добавляет в колесо лот «Вмешательство Оракула» (15%), запускающий мини-колесо.", apply: (p) => {
       p.modifiers.aiOraclePct = 0.15;
       return "Лот «Вмешательство Оракула» (15% колеса)";
     }},
-    { name: "Портал в древнюю эпоху", desc: "Следующее колесо — только игры до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
-    { name: "Портал в новую эру", desc: "Следующее колесо — только игры после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
-    { name: "Пакт риска и заряда", desc: "За прохождение следующей игры — +1 заряженный бросок, но следующий обычный бросок будет только нейтральным или негативным.", apply: (p) => {
+    { name: "Сломанная подвеска", desc: "Следующее колесо только из игр до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
+    { name: "Портал в новую эру", desc: "Следующее колесо только из игр после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
+    { name: "Пакт риска и заряда", desc: "За прохождение следующей игры +1 белый кубик, но следующий обычный бросок — только нейтральный или негативный.", apply: (p) => {
       p.modifiers.charged_rolls += 1;
       p.modifiers.next_normal_not_positive = true;
-      return "+1 заряженный; след. обычный — только нейтр./нег.";
+      return "+1 белый кубик; след. обычный — только нейтр./нег.";
     }},
-    { name: "Алхимический размен", isChargedExchange: true, desc: "Можно сразу отказаться от 1 заряженного броска (если есть) и получить 3 обычных, либо перебросить этот обычный бросок.", apply: (p) => {
+    { name: "Алхимический размен", desc: "Выбор: отказаться от 1 белого кубика (если есть) и получить 3 обычных, либо перебросить этот обычный бросок.", apply: (p) => {
       if ((p.modifiers.charged_rolls || 0) > 0) {
         p.modifiers.exchange_offer_pending = true;
-        return "Доступен обмен: 1 заряженный ➔ 3 обычных (или переброс).";
+        return "Доступен обмен: 1 белый ➔ 3 обычных (или переброс).";
       }
       p.rolls += 1;
-      return "Заряженных бросков нет — обычный бросок возвращён для переброса.";
+      return "Белых кубиков нет — обычный бросок возвращён для переброса.";
     }}
   ],
   neg: [
-    { name: "Дырявый кошель", desc: "Мгновенно отнимает -3 очка.", apply: (p) => { p.points -= 3; return "-3 очка"; } },
-    { name: "Кровавая клятва", desc: "Следующий дроп снимет 100% от максимальной стоимости игры.", apply: (p) => { p.modifiers.dropPct = 1.0; return "Дроп снимет 100% базы"; } },
-    { name: "Налог за спешку", desc: "-20% очков (с порогом -10), если игра пройдена быстрее HLTB более чем на 3 часа.", apply: (p) => { p.modifiers.fastPenalty = true; return "Штраф за спешку активен"; } },
-    { name: "Туман забвения", desc: "Один случайный модификатор (кроме времени) не учитывается после игры.", apply: (p) => { p.modifiers.fogZero = true; return "Туман забвения активен"; } },
-    { name: "Брешь в стенах", desc: "Обнуляет лимит подлянок (можно снова кидать).", apply: (p) => {
+    { name: "Дырявый кошель", desc: "Сразу -3 очка.", apply: (p) => { p.points -= 3; return "-3 очка"; } },
+    { name: "Кровавая клятва", desc: "Следующий дроп снимет 100% от базы игры.", apply: (p) => { p.modifiers.dropPct = 1.0; return "Дроп снимет 100% базы"; } },
+    { name: "Налог за спешку", desc: "-20% очков (порог -10), если прошёл быстрее HLTB более чем на 3 часа.", apply: (p) => { p.modifiers.fastPenalty = true; return "Штраф за спешку активен"; } },
+    { name: "Туман забвения", desc: "Один случайный модификатор (кроме времени) не учитывается — какой именно, показывается только после прохождения игры.", apply: (p) => {
+      const modsList = ["бонусы к очкам", "штрафы сложности", "порог дропа"];
+      p.modifiers.fogHiddenTarget = modsList[Math.floor(Math.random() * modsList.length)];
+      return "Эффект тумана откроется после прохождения";
+    }},
+    { name: "Брешь в стенах", desc: "Обнуляет лимит вторжений на сутки.", apply: (p) => {
       p.modifiers.trapCapBonus = 0;
       p.modifiers.trapCapPenalty = 0;
-      return "Лимит подлянок сброшен";
+      return "Лимит вторжений сброшен на 24ч";
     }},
-    { name: "Проклятие осечки", desc: "Активация следующего положительного эффекта может провалиться с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
-    { name: "Открытые ворота", desc: "Увеличивает максимальное количество подлянок на +1.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Макс. подлянок +1"; } },
+    { name: "Проклятие осечки", desc: "Следующий положительный эффект может не сработать с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
+    { name: "Открытые ворота", desc: "Увеличивает суточный лимит вторжений на +1 на сутки.", apply: (p) => { p.modifiers.trapCapBonus += 1; return "Лимит вторжений +1 на 24ч"; } },
     { name: "Тяжесть ноши", desc: "Штраф по HLTB: до 10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф «Тяжесть ноши»"; } },
     { name: "Налог на азарт", desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
-    { name: "Рикошет коварства", desc: "Применяет на себя свою случайную подлянку.", apply: (p) => {
-      if (!p.traps_inventory.length) return "Нет подлянок в инвентаре";
-      const tr = p.traps_inventory.shift();
+    { name: "Рикошет коварства", desc: "Применяет на себя любое случайное вторжение.", apply: (p) => {
+      const tr = pickRandomTrap();
       p.active_effects.push({ id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: tr.name, desc: tr.desc });
-      return `Сработал рикошет: ${tr.name}`;
+      return `Рикошет: ${tr.name}`;
     }},
-    { name: "Великое очищение", desc: "Теряет все положительные эффекты.", apply: (p) => {
+    { name: "Великое очищение", desc: "Снимает все положительные эффекты.", apply: (p) => {
+      if (p.modifiers.blockRemovePosCharges > 0) {
+        p.modifiers.blockRemovePosCharges -= 1;
+        return "Защита от снятия баффов заблокировала Великое очищение!";
+      }
       p.active_effects = p.active_effects.filter(e => e.kind !== "pos");
       p.modifiers.scoreMult = 1;
       p.modifiers.finalBonusPct = 0;
-      return "Все баффы сняты";
+      return "Все положительные эффекты сняты";
     }},
-    { name: "Карманная кража", desc: "Теряет случайный положительный эффект.", apply: (p) => {
+    { name: "Карманная кража", desc: "Теряешь случайный положительный эффект.", apply: (p) => {
+      if (p.modifiers.blockRemovePosCharges > 0) {
+        p.modifiers.blockRemovePosCharges -= 1;
+        return "Защита от снятия баффов заблокировала кражу!";
+      }
       const idx = p.active_effects.findIndex(e => e.kind === "pos");
       if (idx === -1) return "Положительных эффектов нет";
       const rem = p.active_effects.splice(idx, 1)[0];
-      return `Потерян бафф: ${rem.name}`;
+      return `Потерян эффект: ${rem.name}`;
     }},
-    { name: "Испытание кошмаром", desc: "Максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
-    { name: "Без заряда", desc: "За прохождение следующей игры не получаешь заряженный бросок.", apply: (p) => { p.modifiers.skip_charged_next_win = true; return "Заряженный бросок за победу отменён"; } },
-    { name: "Обратный поток", desc: "На следующий ход эффекты глобальных событий дают минус % вместо плюс %.", apply: (p) => { p.modifiers.invert_global_pct_next_turn = true; return "Глобальные % инвертированы"; } }
+    { name: "Испытание кошмаром", desc: "Требуется максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
+    { name: "Без заряда", desc: "За победу над следующей игрой не даётся белый кубик.", apply: (p) => { p.modifiers.skip_charged_next_win = true; return "Белый кубик за победу отменён"; } },
+    { name: "Обратный поток событий", desc: "На следующий ход эффекты глобальных событий меняются на отрицательные (-7, -15%, -10%).", apply: (p) => { p.modifiers.invert_global_pct_next_turn = true; return "Глобальные события инвертированы"; } }
   ],
   traps: [
-    { id: "t1", name: "Вампирская подать", kind: "vampire", desc: "Цель получит на 6 очков меньше за игру, а ты получишь +3, когда он пройдёт." },
+    { id: "t1", name: "Вампирская подать", kind: "vampire", desc: "Цель получит на 6 очков меньше за игру, а ты +3, когда он пройдёт." },
     { id: "t2", name: "Увядание наград", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
-    { id: "t3", name: "Печать немоты", kind: "silence", desc: "Следующий положительный эффект выбранного игрока перестаёт работать." },
-    { id: "t4", name: "Зеркальный вор", kind: "stealCopy", desc: "Копирует любой активный положительный эффект цели себе." },
-    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10% колеса цели)." },
-    { id: "t6", name: "Развеивание чар", kind: "dispel", desc: "Выбранный игрок теряет случайный положительный эффект." },
-    { id: "t7", name: "Сглаз кубиков", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." }
+    { id: "t3", name: "Подавление усиления", kind: "suppressBoost", desc: "На этот ход один случайный эффект цели на увеличение стоимости текущей игры перестаёт работать." },
+    { id: "t4", name: "Зеркальный вор", kind: "stealCopy", desc: "Копирует активный положительный эффект цели тебе." },
+    { id: "t5", name: "Подкидыш ИИ-оракула", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10%) в колесо цели." },
+    { id: "t6", name: "Развеивание чар", kind: "dispel", desc: "Цель теряет случайный положительный эффект." },
+    { id: "t7", name: "Сглаз кубиков", kind: "hexDice", desc: "Следующий бросок цели — только нейтральный или негативный." },
+    { id: "t8", name: "Лишение белых костей", kind: "noWhite", desc: "Выбранный игрок не получает белые кубики за следующее прохождение." }
   ]
 };
 
@@ -958,103 +1142,132 @@ async function useTrapBtn(uid, targetPlayerId) {
     p_target_player_id: targetPlayerId
   });
   if (error) {
-    showErr("Не удалось применить подлянку: " + error.message);
+    showErr("Не удалось применить вторжение: " + error.message);
     return;
   }
-  alert(data || "Подлянка применена!");
+  alert(data || "Вторжение применено!");
   await reloadAll();
 }
 
-async function rollDiceByType(rollType = "normal", isFreeReroll = false) {
+// Двухэтапный бросок: сначала 5 покерных костей (1-6), затем 6-й кубик выбранной ветки
+async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
-  if (!p || rolling) return;
+  if (!p || rollingStep !== 0) return;
 
   const activeEv = getActiveGlobalEvent();
-  if (rollType === "charged" && activeEv?.chargedToTrapRandomTarget) {
-    rollType = "trap";
+  if (mode === "charged" && activeEv?.whiteToRedRandomTarget) {
+    mode = "trap";
   }
 
   if (!isFreeReroll) {
-    if (rollType === "normal" && p.rolls <= 0) return;
-    if (rollType === "charged" && p.modifiers.charged_rolls <= 0) return;
-    if (rollType === "trap" && p.modifiers.trap_rolls <= 0) return;
+    if (mode === "normal" && p.rolls <= 0) return;
+    if (mode === "charged" && p.modifiers.charged_rolls <= 0) return;
+    if (mode === "trap" && p.modifiers.trap_rolls <= 0) return;
   }
 
-  rolling = true;
   p.modifiers.exchange_offer_pending = false;
-
   if (!isFreeReroll) {
-    if (rollType === "normal") p.rolls -= 1;
-    if (rollType === "charged") p.modifiers.charged_rolls -= 1;
-    if (rollType === "trap") p.modifiers.trap_rolls -= 1;
+    if (mode === "normal") p.rolls -= 1;
+    if (mode === "charged") p.modifiers.charged_rolls -= 1;
+    if (mode === "trap") p.modifiers.trap_rolls -= 1;
     if (p.modifiers.rollTax) p.points -= 1;
   }
+
+  // Шаг 1: 5 покерных костей
+  rollingStep = 1;
   render();
 
-  setTimeout(async () => {
-    const d1 = Math.floor(Math.random() * 6) + 1;
-    const d2 = Math.floor(Math.random() * 6) + 1;
-    const d3 = Math.floor(Math.random() * 6) + 1;
+  const poker5 = [
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1
+  ];
 
-    let poolType = "posInstant";
-    let badgeKind = "good";
+  setTimeout(() => {
+    const evalHand = evaluatePokerHand(poker5);
+    let chosenBranch = evalHand.branch;
 
-    if (rollType === "trap") {
-      poolType = "trap";
-      badgeKind = "trap";
-    } else if (rollType === "charged") {
-      const chargedPools = ["posInstant", "posAuto", "posWheel"];
-      poolType = chargedPools[d1 % chargedPools.length];
-      badgeKind = "good";
-    } else {
-      if (p.modifiers.jinxNextRoll || p.modifiers.next_normal_not_positive) {
-        p.modifiers.jinxNextRoll = false;
-        p.modifiers.next_normal_not_positive = false;
-        poolType = d1 % 2 === 0 ? "neutral" : "neg";
-        badgeKind = poolType === "neutral" ? "neutral" : "bad";
-      } else {
-        if (d1 === 1) { poolType = "posInstant"; badgeKind = "good"; }
-        else if (d1 === 2) { poolType = "posAuto"; badgeKind = "good"; }
-        else if (d1 === 3) { poolType = "posWheel"; badgeKind = "good"; }
-        else if (d1 === 4) { poolType = "neutral"; badgeKind = "neutral"; }
-        else if (d1 === 5) { poolType = "neg"; badgeKind = "bad"; }
-        else { poolType = "trap"; badgeKind = "trap"; }
-      }
+    if (mode === "trap") {
+      chosenBranch = "trap";
+    } else if (mode === "charged") {
+      chosenBranch = "pos"; // белые кубики всегда положительные
+    } else if (p.modifiers.jinxNextRoll || p.modifiers.next_normal_not_positive) {
+      p.modifiers.jinxNextRoll = false;
+      p.modifiers.next_normal_not_positive = false;
+      if (chosenBranch === "pos") chosenBranch = Math.random() < 0.5 ? "neutral" : "neg";
     }
 
-    let summary = "", title = "", desc = "";
-    if (poolType === "trap") {
-      const tr = pickRandomTrap();
-      p.traps_inventory.push(tr);
-      title = tr.name; desc = tr.desc;
-      summary = `Подлянка в инвентаре: ${tr.name}`;
-    } else {
-      const list = FANTASY_EFFECTS[poolType];
-      const chosen = list[d2 % list.length];
-      title = chosen.name; desc = chosen.desc;
-      if (badgeKind === "good" && p.modifiers.fumbleChance50) {
-        p.modifiers.fumbleChance50 = false;
-        if (Math.random() < 0.5) summary = `Осечка 50%! Эффект «${chosen.name}» не сработал.`;
-      }
-      if (!summary && badgeKind === "good" && p.modifiers.silenceNextPos) {
-        p.modifiers.silenceNextPos = false;
-        summary = `Печать немоты заблокировала «${chosen.name}»!`;
-      }
-      if (!summary) {
-        summary = chosen.apply(p, state);
-        if (poolType === "posAuto" || poolType === "posWheel" || poolType === "neg") {
-          p.active_effects.push({ id: Date.now(), kind: badgeKind, name: chosen.name, desc: chosen.desc });
+    // Шаг 2: появляется и падает 6-й особый кубик ветки
+    rollingStep = 2;
+    p.last_dice = {
+      poker5,
+      handLabel: evalHand.label,
+      mode,
+      branch: chosenBranch,
+      specialFace: Math.floor(Math.random() * 6) + 1,
+      title: "Выбор артефакта...",
+      desc: "",
+      summary: ""
+    };
+    render();
+
+    setTimeout(async () => {
+      const face6 = Math.floor(Math.random() * 6) + 1;
+      let title = "", desc = "", summary = "", badgeKind = chosenBranch;
+
+      if (chosenBranch === "trap") {
+        const tr = pickRandomTrap();
+        p.traps_inventory.push(tr);
+        title = tr.name;
+        desc = tr.desc;
+        summary = `Вторжение в инвентарь: ${tr.name}`;
+        badgeKind = "trap";
+      } else {
+        const list = FANTASY_EFFECTS[chosenBranch];
+        const chosen = list[(face6 + poker5[0]) % list.length];
+        title = chosen.name;
+        desc = chosen.desc;
+        badgeKind = chosenBranch === "pos" ? "good" : (chosenBranch === "neg" ? "bad" : "neutral");
+
+        if (badgeKind === "good" && p.modifiers.blockNegCharges > 0) {
+          // негативный блок не трогает позитивные
+        }
+        if (badgeKind === "good" && p.modifiers.fumbleChance50) {
+          p.modifiers.fumbleChance50 = false;
+          if (Math.random() < 0.5) summary = `Осечка 50%! «${chosen.name}» не сработал.`;
+        }
+        if (!summary && badgeKind === "neg" && p.modifiers.blockNegCharges > 0) {
+          p.modifiers.blockNegCharges -= 1;
+          summary = `Очищение / защита заблокировала «${chosen.name}»!`;
+        }
+        if (!summary) {
+          summary = chosen.apply(p, state);
+          if (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg") {
+            if (chosen.name !== "Алхимический размен") {
+              p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
+            }
+          }
         }
       }
-    }
 
-    p.last_dice = { d1, d2, d3, rollType, badgeKind, title, desc, summary };
-    rolling = false;
-    await persistPlayer(p);
+      p.last_dice = {
+        poker5,
+        handLabel: evalHand.label,
+        mode,
+        branch: chosenBranch,
+        specialFace: face6,
+        title,
+        desc,
+        summary
+      };
+      rollingStep = 0;
+      await persistPlayer(p);
+    }, 550);
   }, 550);
 }
 
-// Согласиться на обмен: -1 заряженный бросок, +3 обычных
 async function acceptChargedExchange() {
   const p = getMyPlayer();
   if (!p || !p.modifiers.exchange_offer_pending) return;
@@ -1066,12 +1279,11 @@ async function acceptChargedExchange() {
   await persistPlayer(p);
 }
 
-// Отказаться от обмена и просто перебросить этот же обычный бросок
 async function declineChargedExchange() {
   const p = getMyPlayer();
   if (!p) return;
   p.modifiers.exchange_offer_pending = false;
-  await rollDiceByType("normal", true);
+  await rollSixDiceMode("normal", true);
 }
 
 async function fetchOraclePool() {
@@ -1090,9 +1302,7 @@ async function fetchOraclePool() {
     { id: -901, title: "Katana ZERO", genre: "Action", tags: ["Action"], hltb_hours: 5, release_year: 2019, difficulty: 6, rating: 8.8 },
     { id: -902, title: "Disco Elysium", genre: "Role-Playing", tags: ["Role-Playing"], hltb_hours: 25, release_year: 2019, difficulty: 4, rating: 9.4 },
     { id: -903, title: "Big Rigs", genre: "Racing/Driving", tags: ["Racing/Driving"], hltb_hours: 4, release_year: 2003, difficulty: 2, rating: 1.5 },
-    { id: -904, title: "Inscryption", genre: "Strategy", tags: ["Strategy"], hltb_hours: 12, release_year: 2021, difficulty: 5, rating: 8.7 },
-    { id: -905, title: "Outer Wilds", genre: "Adventure", tags: ["Adventure"], hltb_hours: 18, release_year: 2019, difficulty: 5, rating: 9.2 },
-    { id: -906, title: "Ride to Hell: Retribution", genre: "Action", tags: ["Action"], hltb_hours: 7, release_year: 2013, difficulty: 5, rating: 2.0 }
+    { id: -904, title: "Inscryption", genre: "Strategy", tags: ["Strategy"], hltb_hours: 12, release_year: 2021, difficulty: 5, rating: 8.7 }
   ];
   return oraclePoolCache;
 }
@@ -1134,9 +1344,7 @@ function getWheelItems(p) {
   for (const [, list] of seriesMap.entries()) {
     list.sort((a, b) => (a.order - b.order) || ((a.game.release_year || 9999) - (b.game.release_year || 9999)) || (a.game.id - b.game.id));
     const nextUnplayed = list.find(entry => !closedIds.has(entry.game.id));
-    if (nextUnplayed) {
-      pool.push(nextUnplayed.game);
-    }
+    if (nextUnplayed) pool.push(nextUnplayed.game);
   }
 
   let filtered = [...pool];
@@ -1183,16 +1391,14 @@ function getItemUnderPointer(items, deg) {
   let acc = 0;
   for (const it of items) {
     const slice = (it.weight / total) * 360;
-    if (pointerAngle >= acc && pointerAngle < acc + slice) {
-      return it;
-    }
+    if (pointerAngle >= acc && pointerAngle < acc + slice) return it;
     acc += slice;
   }
   return items[items.length - 1];
 }
 
 function buildWheelSvg(items) {
-  if (!items.length) return `<circle cx="170" cy="170" r="165" fill="#1c2231" />`;
+  if (!items.length) return `<circle cx="170" cy="170" r="165" fill="#171411" />`;
   const total = items.reduce((s, x) => s + x.weight, 0);
   let deg = 0, out = "";
   items.forEach((it, i) => {
@@ -1202,18 +1408,18 @@ function buildWheelSvg(items) {
     const x1 = 170 + 165 * Math.cos(a1), y1 = 170 + 165 * Math.sin(a1);
     const x2 = 170 + 165 * Math.cos(a2), y2 = 170 + 165 * Math.sin(a2);
     const arc = slice > 180 ? 1 : 0;
-    const fill = it.isOracleTrigger ? "#0284c7" : (it.betPts > 0 ? "#f59e0b" : COLORS[i % COLORS.length]);
-    out += `<path d="M170,170 L${x1.toFixed(1)},${y1.toFixed(1)} A165,165 0 ${arc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${fill}" stroke="#0d1017" stroke-width="1" />`;
+    const fill = it.isOracleTrigger ? "#1d4ed8" : (it.betPts > 0 ? "#9a6b19" : WHEEL_COLORS[i % WHEEL_COLORS.length]);
+    out += `<path d="M170,170 L${x1.toFixed(1)},${y1.toFixed(1)} A165,165 0 ${arc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${fill}" stroke="#090807" stroke-width="1.2" />`;
     if (slice >= 8) {
       const mid = ((deg + slice / 2 - 90) * Math.PI) / 180;
       const tx = 170 + 108 * Math.cos(mid), ty = 170 + 108 * Math.sin(mid);
       const rot = deg + slice / 2;
       const label = it.game.title.length > 16 ? it.game.title.slice(0, 15) + "…" : it.game.title;
-      out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${escapeHtml(label)}</text>`;
+      out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#f5efe2" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)}, ${tx.toFixed(1)}, ${ty.toFixed(1)})">${escapeHtml(label)}</text>`;
     }
     deg += slice;
   });
-  out += `<circle cx="170" cy="170" r="20" fill="#0d1017" stroke="#7c5cff" stroke-width="3" />`;
+  out += `<circle cx="170" cy="170" r="20" fill="#0d0b09" stroke="#c5a059" stroke-width="3" />`;
   return out;
 }
 
@@ -1223,27 +1429,16 @@ async function placeRouletteBet() {
   const targetId = document.getElementById("betTargetPlayer")?.value;
   const gameId = parseInt(document.getElementById("betGameId")?.value, 10);
   const amount = parseInt(document.getElementById("betAmount")?.value, 10);
-
-  if (!targetId || !gameId || !amount || amount < 50) {
-    showErr("Укажите игру и сумму ставки (минимум 50 очков).");
-    return;
-  }
+  if (!targetId || !gameId || !amount || amount < 50) { showErr("Укажите игру и сумму ставки."); return; }
 
   const isSelf = targetId === me.id;
   const available = isSelf ? me.own_roulette_pts : me.enemy_roulette_pts;
-  if (amount > available) {
-    showErr("Недостаточно очков рулетки для этой ставки.");
-    return;
-  }
+  if (amount > available) { showErr("Недостаточно очков рулетки."); return; }
 
   const existingForGame = state.bets
     .filter(b => b.beneficiary_player_id === targetId && b.game_id === gameId)
     .reduce((s, b) => s + b.amount, 0);
-
-  if (existingForGame + amount > 250) {
-    showErr(`Максимум 250 очков на одну игру (сейчас уже вложено ${existingForGame}).`);
-    return;
-  }
+  if (existingForGame + amount > 250) { showErr(`Максимум 250 очков на одну игру.`); return; }
 
   showErr("");
   const { error: betErr } = await sb.from("roulette_bets").insert({
@@ -1252,14 +1447,10 @@ async function placeRouletteBet() {
     game_id: gameId,
     amount
   });
-  if (betErr) {
-    showErr("Не удалось поставить очки: " + betErr.message);
-    return;
-  }
+  if (betErr) { showErr(betErr.message); return; }
 
   if (isSelf) me.own_roulette_pts -= amount;
   else me.enemy_roulette_pts -= amount;
-
   await persistPlayer(me);
   await reloadAll();
 }
@@ -1280,8 +1471,7 @@ function spinWheelAction() {
   const center = startDeg + slice / 2;
   const targetMod = (360 - center + 360) % 360;
   const curMod = wheelDeg % 360;
-  const rotations = isMini ? 8 : 14;
-  const delta = 360 * rotations + ((targetMod - curMod + 360) % 360);
+  const delta = 360 * (isMini ? 8 : 14) + ((targetMod - curMod + 360) % 360);
 
   spinning = true;
   const durationMs = isMini ? 12000 : 30000;
@@ -1298,9 +1488,7 @@ function spinWheelAction() {
 
     const underItem = getItemUnderPointer(items, wheelDeg);
     const pointerEl = document.getElementById("wheelPointerLabel");
-    if (pointerEl && underItem) {
-      pointerEl.textContent = underItem.game.title;
-    }
+    if (pointerEl && underItem) pointerEl.textContent = underItem.game.title;
 
     const secLeftEl = document.getElementById("wheelCountdown");
     if (secLeftEl) secLeftEl.textContent = `${Math.max(0, Math.ceil((durationMs - (now - startTime)) / 1000))} сек.`;
@@ -1338,9 +1526,7 @@ function spinWheelAction() {
       p.elapsed_sec = 0;
       p.timer_running = false;
       p.last_tick = null;
-      if (sb) {
-        sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
-      }
+      if (sb) sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
       persistPlayer(p);
     }
   }
@@ -1392,7 +1578,7 @@ function openEndModal(mode) {
   const actualH = p.elapsed_sec / 3600;
   const estBase = calcBasePoints(actualH, g.hltb_hours);
   document.getElementById("endModalTitle").textContent = mode === "completed" ? `Завершение: ${g.title}` : `Дроп игры: ${g.title}`;
-  document.getElementById("endModalSub").textContent = `Время: ${actualH.toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Расчётная база: ${estBase} очк.`;
+  document.getElementById("endModalSub").textContent = `Время: ${actualH.toFixed(1)} ч • HLTB: ${g.hltb_hours} ч • Базово: +${estBase} очк.`;
   document.getElementById("endModal").classList.add("open");
 }
 
@@ -1420,18 +1606,16 @@ async function confirmEndGame() {
   const activeEv = getActiveGlobalEvent();
   const notes = [];
 
-  let modFactor = 1;
-  if (p.modifiers.fogDouble) {
-    modFactor = 2;
-    notes.push("Туман удачи (×2 к модификаторам)");
-  } else if (p.modifiers.fogZero) {
-    modFactor = 0;
-    notes.push("Туман забвения (модификатор отменён)");
+  if (p.modifiers.hiddenScoreParam) {
+    notes.push(`Скрытый дар раскрыт: усилен параметр «${p.modifiers.hiddenScoreParam}»`);
+  }
+  if (p.modifiers.fogHiddenTarget) {
+    notes.push(`Туман забвения скрывал: ${p.modifiers.fogHiddenTarget}`);
   }
 
   let delta = 0;
   if (endMode === "completed") {
-    let pts = basePts * ((p.modifiers.scoreMult || 1) * modFactor || 1);
+    let pts = basePts * (p.modifiers.scoreMult || 1);
 
     if (p.modifiers.fastPenalty && (hltbHours - actualHours) > 3) {
       const pen = Math.min(10, Math.round(pts * 0.2));
@@ -1482,11 +1666,11 @@ async function confirmEndGame() {
     const longBonus = calcLongPlayBonusRolls(actualHours, hltbHours);
     p.rolls += 2 + longBonus;
     if (!p.modifiers.skip_charged_next_win) {
-      const chargedGain = (activeEv?.doubleChargedReward ? 2 : 1) + longBonus;
-      p.modifiers.charged_rolls += chargedGain;
-      notes.push(`+${chargedGain} заряж.`);
+      const whiteGain = (activeEv?.doubleWhiteReward ? 2 : 1) + longBonus;
+      p.modifiers.charged_rolls += whiteGain;
+      notes.push(`+${whiteGain} бел. куб.`);
     } else {
-      notes.push("Без заряженного");
+      notes.push("Без белых кубов");
     }
     notes.push(`+${2 + longBonus} обычн.`);
 
@@ -1494,7 +1678,7 @@ async function confirmEndGame() {
     if (p.modifiers.no_drop_streak >= 3) {
       p.modifiers.no_drop_streak = 0;
       for (let i = 0; i < 3; i++) p.traps_inventory.push(pickRandomTrap());
-      notes.push("Стрик 3 без дропов: +3 подлянки!");
+      notes.push("Стрик 3 без дропов: +3 вторжения!");
     }
   } else {
     const fullGameBase = calcBasePoints(hltbHours, hltbHours);
@@ -1525,7 +1709,7 @@ async function confirmEndGame() {
     review,
     points_delta: delta,
     base_points: basePts,
-    effects_summary: notes.join(" • ") || `База: ${basePts}`,
+    effects_summary: notes.join(" • ") || `База: +${basePts}`,
     created_at: new Date().toISOString()
   });
 
@@ -1781,7 +1965,7 @@ function renderGlobalEventBanner() {
     <div class="global-banner">
       <div>
         <span class="badge special">Глобальное событие</span>
-        <b style="margin-left:6px;">${escapeHtml(ev.name)}</b>
+        <b style="margin-left:6px; color:var(--gold-bright);">${escapeHtml(ev.name)}</b>
         ${ev.categoryName ? `<span class="muted"> • Категория дня: ${escapeHtml(ev.categoryName)}</span>` : ""}
         <div class="muted" style="margin-top:3px;">${escapeHtml(ev.desc)}</div>
       </div>
@@ -1830,13 +2014,8 @@ function renderBoard() {
     .map(h => ({ item: h, year: getCompletedYear(h) }))
     .filter(x => typeof x.year === "number");
 
-  const oldestCompleted = completedWithYear.length
-    ? [...completedWithYear].sort((a, b) => a.year - b.year)[0]
-    : null;
-  const newestCompleted = completedWithYear.length
-    ? [...completedWithYear].sort((a, b) => b.year - a.year)[0]
-    : null;
-
+  const oldestCompleted = completedWithYear.length ? [...completedWithYear].sort((a, b) => a.year - b.year)[0] : null;
+  const newestCompleted = completedWithYear.length ? [...completedWithYear].sort((a, b) => b.year - a.year)[0] : null;
   const feedItems = state.history.filter(h => h.status === "completed" || h.status === "dropped");
 
   document.getElementById("tab-board").innerHTML = `
@@ -1856,7 +2035,7 @@ function renderBoard() {
         <div class="card">
           <h2>🏆 Таблица игроков (${sorted.length})</h2>
           ${sorted.length === 0
-            ? `<p class="muted">Игроков пока нет. Нажмите «Регистрация» в правом верхнем углу, чтобы создать первый профиль.</p>`
+            ? `<p class="muted">Игроков пока нет.</p>`
             : `<table><thead><tr><th>Игрок</th><th>Очки</th><th>Время</th><th>Пройдено</th><th>Дропы</th></tr></thead><tbody>${sorted.map(pl => {
                 const ph = state.history.filter(h => h.player_id === pl.id);
                 const done = ph.filter(h => h.status === "completed").length;
@@ -1894,6 +2073,26 @@ function renderBoard() {
   `;
 }
 
+function renderShrineBox(p, playerIndex) {
+  const displayName = cleanNickname(p.name);
+  const portraitSrc = DS_ASSETS.portraits[playerIndex % DS_ASSETS.portraits.length] || "";
+  return `
+    <div class="shrine-stage">
+      <div class="bonfire-box">
+        <img src="${escapeHtml(DS_ASSETS.bonfire)}" alt="Костёр" class="bonfire-img" onerror="this.outerHTML='<div class=portrait-placeholder style=width:100px;height:100px;>./assets/bonfire.gif</div>'" />
+        <span class="muted" style="font-size:11px;">Костёр</span>
+      </div>
+      <div class="portrait-box">
+        ${portraitSrc
+          ? `<img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(displayName)}" class="portrait-img" onerror="this.outerHTML='<div class=portrait-placeholder>Портрет ${escapeHtml(displayName)}<br>(${escapeHtml(portraitSrc)})</div>'" />`
+          : `<div class="portrait-placeholder">Портрет ${escapeHtml(displayName)}</div>`
+        }
+        <span class="muted" style="font-size:11px;">${escapeHtml(displayName)}</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderProfile() {
   const me = getMyPlayer();
   const targetPlayer = state.inspectedPlayerId
@@ -1904,7 +2103,7 @@ function renderProfile() {
     document.getElementById("tab-profile").innerHTML = `
       <div class="card">
         <h2>Войдите или зарегистрируйтесь</h2>
-        <p class="muted" style="margin-bottom:12px;">Чтобы открыть свой профиль, крутить кости и рулетку — войдите в аккаунт или зарегистрируйтесь.</p>
+        <p class="muted" style="margin-bottom:12px;">Чтобы открыть свой профиль, бросать кости и крутить колесо — войдите в аккаунт.</p>
         <div style="display:flex; gap:8px;">
           <button class="primary" onclick="openAuthModal('login')">Войти</button>
           <button onclick="openAuthModal('signup')">Регистрация</button>
@@ -1914,6 +2113,7 @@ function renderProfile() {
     return;
   }
 
+  const pIdx = Math.max(0, state.players.findIndex(x => x.id === targetPlayer.id));
   const isReadOnly = !me || targetPlayer.id !== me.id;
   const p = targetPlayer;
   const rivals = state.players.filter(x => x.id !== p.id);
@@ -1922,7 +2122,7 @@ function renderProfile() {
 
   const readOnlyBannerHtml = isReadOnly
     ? `<div class="readonly-banner">
-         <div>👁️ Просмотр профиля игрока <b>${escapeHtml(displayName)}</b> — только чтение, изменять ничего нельзя.</div>
+         <div>👁️ Просмотр профиля: <b>${escapeHtml(displayName)}</b> (только чтение)</div>
          <button type="button" onclick="setTab('board')">← На главную</button>
        </div>`
     : "";
@@ -1930,40 +2130,57 @@ function renderProfile() {
   let stageHtml = "";
   if (p.phase === "dice") {
     const ld = p.last_dice;
-    const chargedCount = p.modifiers.charged_rolls || 0;
-    const trapCount = p.modifiers.trap_rolls || 0;
+    const whiteCount = p.modifiers.charged_rolls || 0;
+    const redCount = p.modifiers.trap_rolls || 0;
+    const pokerDice = ld?.poker5 || ["?", "?", "?", "?", "?"];
 
     stageHtml = `
       <div class="card">
-        <h2>🎲 Бросок костей</h2>
+        <h2>🎲 Алтарь костей (5 покерных + 6-й артефакт)</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <span class="badge special">Обычные: ${p.rolls}</span>
-          <span class="badge good">Заряженные: ${chargedCount}</span>
-          <span class="badge trap">Подлянки: ${trapCount}</span>
+          <span class="badge good">Белые кубики: ${whiteCount}</span>
+          <span class="badge trap">Красные кубики: ${redCount}</span>
           <span class="badge neutral">Стрик без дропов: ${p.modifiers.no_drop_streak || 0}/3</span>
         </div>
-        <div class="dice-row">
-          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d1 : '?'}</div></div>
-          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d2 : '?'}</div></div>
-          <div class="die-box"><div class="die ${!isReadOnly && rolling ? 'roll' : ''}">${ld ? ld.d3 : '?'}</div></div>
+
+        <div class="poker-row">
+          ${pokerDice.map(v => `<div class="p-die ${!isReadOnly && rollingStep === 1 ? 'rolling' : ''}">${v}</div>`).join("")}
         </div>
-        ${ld ? `<div class="item-row" style="margin-bottom:12px;"><div><span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span><div class="muted" style="margin-top:4px;">${escapeHtml(ld.summary)}</div></div></div>` : ""}
-        ${!isReadOnly && p.modifiers.exchange_offer_pending && chargedCount > 0 ? `
+        ${ld?.handLabel ? `<div class="muted" style="text-align:center; margin-bottom:8px;">Комбинация: <b style="color:var(--gold-bright);">${escapeHtml(ld.handLabel)}</b> • Ветка: <b>${escapeHtml(ld.branch || "—")}</b></div>` : ""}
+
+        ${ld ? `
+          <div class="special-die-wrap">
+            <div class="special-die ${!isReadOnly && rollingStep === 2 ? 'rolling' : ''}" title="${escapeHtml(ld.title)}: ${escapeHtml(ld.desc || ld.summary || "")}">
+              ${DS_ASSETS.effectIcons[ld.title] ? `<img src="${escapeHtml(DS_ASSETS.effectIcons[ld.title])}" alt="" onerror="this.style.display='none'" />` : ""}
+              <span>Грань #${ld.specialFace || "?"}</span>
+            </div>
+          </div>
+          <div class="item-row" style="margin-bottom:12px;">
+            <div>
+              <span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span>
+              <div class="muted" style="margin-top:4px;">${escapeHtml(ld.summary || ld.desc || "")}</div>
+            </div>
+          </div>
+        ` : ""}
+
+        ${!isReadOnly && p.modifiers.exchange_offer_pending && whiteCount > 0 ? `
           <div class="item-row" style="border-color:var(--good); margin-bottom:12px;">
-            <div><b>Алхимический размен: обменять 1 заряженный бросок на 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
+            <div><b>Алхимический размен: отдать 1 белый кубик и получить 3 обычных?</b><div class="muted">Либо откажись и бесплатно перебрось этот обычный бросок.</div></div>
             <div style="display:flex; gap:6px;">
               <button class="good" onclick="acceptChargedExchange()">Обменять (3 обычн.)</button>
               <button onclick="declineChargedExchange()">Перебросить</button>
             </div>
           </div>
         ` : ""}
+
         ${isReadOnly
           ? `<p class="muted">Этап броска костей у игрока ${escapeHtml(displayName)}.</p>`
           : `<div style="display:flex; gap:8px; flex-wrap:wrap;">
-               <button class="primary" onclick="rollDiceByType('normal')" ${p.rolls <= 0 || rolling ? 'disabled' : ''}>Обычный (${p.rolls})</button>
-               <button class="good" onclick="rollDiceByType('charged')" ${chargedCount <= 0 || rolling ? 'disabled' : ''}>Заряженный (${chargedCount})</button>
-               <button class="danger" onclick="rollDiceByType('trap')" ${trapCount <= 0 || rolling ? 'disabled' : ''}>Подлянки (${trapCount})</button>
-               <button onclick="moveToWheel()">К рулетке ➔</button>
+               <button class="primary" onclick="rollSixDiceMode('normal')" ${p.rolls <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Обычный (${p.rolls})</button>
+               <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Белый куб (${whiteCount})</button>
+               <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 ? 'disabled' : ''}>Красный куб (${redCount})</button>
+               <button onclick="moveToWheel()">К колесу ➔</button>
              </div>`
         }
       </div>
@@ -1977,10 +2194,9 @@ function renderProfile() {
     stageHtml = `
       <div class="card">
         <h2>
-          ${isMini ? "🔮 Мини-колесо Оракула (12 сек.)" : "🎡 Рулетка (30 сек.)"}
+          ${isMini ? "🔮 Мини-колесо Оракула (12 сек.)" : "🎡 Колесо Судеб (30 сек.)"}
           <span id="wheelCountdown" class="badge special">${isMini ? "12 сек." : "30 сек."}</span>
         </h2>
-        ${isMini ? `<p class="muted" style="margin-bottom:10px;">Выпало <b>Вмешательство Оракула</b>! Теперь мини-колесо выберет случайную игру из 22 кандидатов.</p>` : ""}
         <div class="wheel-wrap">
           <div class="pointer-readout">
             <span id="wheelPointerLabel">${escapeHtml(currentUnder ? currentUnder.game.title : "—")}</span>
@@ -1990,7 +2206,7 @@ function renderProfile() {
             <svg id="wheelSvg" viewBox="0 0 340 340" style="transform: rotate(${wheelDeg}deg);">${buildWheelSvg(items)}</svg>
           </div>
           ${isReadOnly
-            ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} находится на этапе рулетки.</p>`
+            ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} крутит колесо.</p>`
             : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spinWheelAction()" ${spinning ? 'disabled' : ''}>
                  ${spinning ? "Крутится..." : (isMini ? "Крутить мини-колесо Оракула" : "Запустить 30-сек. крутку")}
                </button>`
@@ -1999,9 +2215,9 @@ function renderProfile() {
 
         ${!isReadOnly && !isMini ? `
           <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
-            <h3>⚖️ Усилить вес игры в рулетке</h3>
+            <h3>⚖️ Усилить вес игры в колесе</h3>
             <p class="muted" style="margin-bottom:10px;">
-              Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру; неиспользованные сгорают после крутки!)
+              Свои очки: <b>${p.own_roulette_pts}</b> • На врага: <b>${p.enemy_roulette_pts}</b> (до 250 очк. на игру; неиспользованные сгорают после крутки)
             </p>
             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
               <select id="betTargetPlayer">
@@ -2066,31 +2282,47 @@ function renderProfile() {
 
   document.getElementById("tab-profile").innerHTML = `
     ${readOnlyBannerHtml}
+    ${renderShrineBox(p, pIdx)}
     <div class="kpi-grid">
-      <div class="kpi"><div class="muted">Игрок</div><div class="num">${escapeHtml(displayName)}</div></div>
       <div class="kpi"><div class="muted">Очки</div><div class="num">${p.points}</div></div>
       <div class="kpi"><div class="muted">Стрик</div><div class="num">${p.streak}</div></div>
-      <div class="kpi"><div class="muted">Свои очки рул.</div><div class="num">${p.own_roulette_pts}</div></div>
-      <div class="kpi"><div class="muted">На врага рул.</div><div class="num">${p.enemy_roulette_pts}</div></div>
+      <div class="kpi"><div class="muted">Свои рул.</div><div class="num">${p.own_roulette_pts}</div></div>
+      <div class="kpi"><div class="muted">Врага рул.</div><div class="num">${p.enemy_roulette_pts}</div></div>
     </div>
     <div class="profile-layout">
       <div>${stageHtml}</div>
       <div>
         <div class="card">
           <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
-          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `<div class="item-row"><div><b>${escapeHtml(e.name)}</b><div class="muted">${escapeHtml(e.desc)}</div></div></div>`).join("")}
+          ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => `
+            <div class="item-row hover-tooltip-wrap" title="${escapeHtml(e.name)} — ${escapeHtml(e.desc)}">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                ${getEffectIconHtml(e.name, e.kind === "pos" ? "✦" : (e.kind === "trap" ? "⚔" : "◈"))}
+                <div style="min-width:0;">
+                  <b>${escapeHtml(e.name)}</b>
+                  <div class="muted">${escapeHtml(e.desc)}</div>
+                </div>
+              </div>
+            </div>
+          `).join("")}
         </div>
         <div class="card">
-          <h3>😈 Подлянки в инвентаре (${p.traps_inventory.length})</h3>
-          ${p.traps_inventory.length === 0 ? '<p class="muted">Подлянок пока нет.</p>' : p.traps_inventory.map(t => `
-            <div class="item-row">
-              <div><b>${escapeHtml(t.name)}</b><div class="muted">${escapeHtml(t.desc)}</div></div>
+          <h3>⚔️ Вторжения в инвентаре (${p.traps_inventory.length})</h3>
+          ${p.traps_inventory.length === 0 ? '<p class="muted">Вторжений пока нет.</p>' : p.traps_inventory.map(t => `
+            <div class="item-row hover-tooltip-wrap" title="${escapeHtml(t.name)} — ${escapeHtml(t.desc)}">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                ${getEffectIconHtml(t.name, "⚔")}
+                <div style="min-width:0;">
+                  <b>${escapeHtml(t.name)}</b>
+                  <div class="muted">${escapeHtml(t.desc)}</div>
+                </div>
+              </div>
               ${!isReadOnly && rivals.length > 0 ? `
                 <div style="display:flex; gap:6px; align-items:center;">
                   <select id="trapTarget_${escapeHtml(t.uid)}" style="width:auto;">
                     ${rivals.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(cleanNickname(r.name))}</option>`).join("")}
                   </select>
-                  <button class="danger" onclick="useTrapBtn('${escapeHtml(t.uid)}', document.getElementById('trapTarget_${escapeHtml(t.uid)}').value)">Кинуть</button>
+                  <button class="danger" onclick="useTrapBtn('${escapeHtml(t.uid)}', document.getElementById('trapTarget_${escapeHtml(t.uid)}').value)">Вторгнуться</button>
                 </div>
               ` : (isReadOnly ? '<span class="muted">Только просмотр</span>' : '<span class="muted">Нужен соперник</span>')}
             </div>
