@@ -766,6 +766,7 @@ let authMode = "login";
 let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
+let activeSpinSession = null; // { startTime, durationMs, startWheel, delta, items, isMini, chosenItem }
 let rollingStep = 0;
 let openTrapPickerUid = null;
 let acTimer = null;
@@ -803,6 +804,14 @@ function getPlayerDisplayName(playerId) {
   const found = state.players.find(p => p.id === playerId || p.user_id === playerId);
   if (found && found.name) return cleanNickname(found.name);
   return cleanNickname(playerId);
+}
+
+function getPlayerPortraitIndex(playerId) {
+  const roster = [...state.players].sort((a, b) =>
+    String(a.created_at || a.id || "").localeCompare(String(b.created_at || b.id || ""))
+  );
+  const idx = roster.findIndex(p => p.id === playerId || p.user_id === playerId);
+  return idx >= 0 ? idx : 0;
 }
 
 function renderPlayerButton(playerId, fallbackName = "") {
@@ -935,6 +944,9 @@ function ensurePlayerShape(pl, now = Date.now()) {
     mergedMods.daily_invasions_received = 0;
     mergedMods.daily_invasions_reset_at = now + 24 * 3600 * 1000;
   }
+  const capNow = Math.max(1, 3 + (mergedMods.trapCapBonus || 0));
+  mergedMods.daily_invasions_received = Math.min(capNow, Math.max(0, Math.floor(Number(mergedMods.daily_invasions_received) || 0)));
+
   const normalizedLastDice = pl.last_dice
     ? { ...pl.last_dice, pendingAccept: !!pl.last_dice.pendingAccept }
     : null;
@@ -1098,11 +1110,17 @@ async function initApp() {
     sb.channel("event-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
         const curMe = getMyPlayer();
-        if (rollingStep === 0 && !curMe?.last_dice?.pendingAccept) reloadAll();
+        if (!spinning && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) reloadAll();
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, reloadAll)
-      .on("postgres_changes", { event: "*", schema: "public", table: "roulette_bets" }, reloadAll)
-      .on("postgres_changes", { event: "*", schema: "public", table: "games" }, reloadAll)
+      .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, () => {
+        if (!spinning) reloadAll();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "roulette_bets" }, () => {
+        if (!spinning) reloadAll();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "games" }, () => {
+        if (!spinning) reloadAll();
+      })
       .subscribe();
   } catch (err) {
     pill.textContent = "Ошибка связи";
@@ -1253,8 +1271,16 @@ async function resetEventToFreshStart() {
   showErr("");
   const now = Date.now();
   rollingStep = 0;
+  spinning = false;
+  activeSpinSession = null;
   openTrapPickerUid = null;
   punishedBannerText = "";
+
+  // В локальном стейте обнуляем всех игроков, историю и ставки, чтобы экран сразу стал чистым
+  state.players = state.players.map(pl => buildFreshStartPlayer(pl, now));
+  state.history = [];
+  state.bets = [];
+  render();
 
   if (sb) {
     const me = getMyPlayer();
@@ -1262,27 +1288,12 @@ async function resetEventToFreshStart() {
       await sb.from("game_history").delete().eq("player_id", me.id);
       await sb.from("roulette_bets").delete().eq("bettor_player_id", me.id);
       await sb.from("roulette_bets").delete().eq("beneficiary_player_id", me.id);
+      const freshMe = buildFreshStartPlayer(me, now);
+      freshMe.updated_at = new Date().toISOString();
+      const { error } = await sb.from("players").update(freshMe).eq("id", freshMe.id).eq("user_id", state.user.id);
+      if (error) showErr(error.message);
     }
-
-    const updatedPlayers = [];
-    for (const pl of state.players) {
-      const fresh = buildFreshStartPlayer(pl, now);
-      fresh.updated_at = new Date().toISOString();
-      updatedPlayers.push(fresh);
-      if (pl.user_id === state.user.id) {
-        const { error } = await sb.from("players").update(fresh).eq("id", fresh.id).eq("user_id", state.user.id);
-        if (error) showErr(error.message);
-      }
-    }
-    state.players = updatedPlayers;
-    state.history = state.history.filter(h => !me || h.player_id !== me.id);
-    state.bets = state.bets.filter(b => !me || (b.bettor_player_id !== me.id && b.beneficiary_player_id !== me.id));
-    await reloadAll();
-  } else {
-    state.players = state.players.map(pl => buildFreshStartPlayer(pl, now));
-    state.history = [];
-    state.bets = [];
-    render();
+    showErr("Сброшен твой профиль и твои записи. Чтобы обнулить остальных игроков из-за RLS в Supabase — выполни SQL-скрипт из ответа.");
   }
 }
 
@@ -1425,8 +1436,73 @@ async function cheatApplyNow() {
 
 const DROP_MIN_SEC = 3600;
 
+function stepSpinSession(now = performance.now()) {
+  if (!activeSpinSession) return;
+  const { startTime, durationMs, startWheel, delta, items, isMini, chosenItem } = activeSpinSession;
+  const elapsed = now - startTime;
+  const t = Math.min(1, Math.max(0, elapsed / durationMs));
+  wheelDeg = startWheel + delta * (1 - Math.pow(1 - t, 3.2));
+
+  const svg = document.getElementById("wheelSvg");
+  if (svg) svg.style.transform = `rotate(${wheelDeg}deg)`;
+
+  const underItem = getItemUnderPointer(items, wheelDeg);
+  const pointerEl = document.getElementById("wheelPointerLabel");
+  if (pointerEl && underItem) pointerEl.textContent = underItem.game.title;
+
+  const secLeftEl = document.getElementById("wheelCountdown");
+  if (secLeftEl) secLeftEl.textContent = `${Math.max(0, Math.ceil((durationMs - elapsed) / 1000))} сек.`;
+
+  if (t >= 1) {
+    activeSpinSession = null;
+    spinning = false;
+    const p = getMyPlayer();
+    if (!p) return;
+
+    if (!isMini) {
+      p.own_roulette_pts = 0;
+      p.enemy_roulette_pts = 0;
+    }
+
+    if (chosenItem.isOracleTrigger) {
+      fetchOraclePool().then(async (poolGames) => {
+        p.modifiers.aiOracleGames = poolGames;
+        p.modifiers.oracleMiniWheelActive = true;
+        p.modifiers.aiOraclePct = 0;
+        await persistPlayer(p);
+      });
+      return;
+    }
+
+    const chosen = chosenItem.game;
+    if (chosen.id < 0) {
+      p.modifiers.aiOraclePickedGame = chosen;
+      p.active_game_id = chosen.id;
+    } else {
+      p.active_game_id = chosen.id;
+    }
+    p.modifiers.oracleMiniWheelActive = false;
+    p.phase = "playing";
+    p.elapsed_sec = 0;
+    p.timer_running = false;
+    p.last_tick = null;
+    if (sb) sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
+    persistPlayer(p);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && activeSpinSession) {
+    stepSpinSession(performance.now());
+  }
+});
+
 setInterval(() => {
   const now = Date.now();
+  if (activeSpinSession) {
+    stepSpinSession(performance.now());
+  }
+
   let expiredAny = false;
   for (const pl of state.players) {
     const prevBonus = Number(pl.modifiers?.trapCapBonus || 0);
@@ -1441,7 +1517,7 @@ setInterval(() => {
     }
   }
   const curMe = getMyPlayer();
-  if (expiredAny && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) {
+  if (expiredAny && !spinning && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) {
     render();
   }
 
@@ -1608,10 +1684,18 @@ const FANTASY_EFFECTS = {
       p.modifiers.nextRollEventBoost = { mode: m, catId };
       return `Буст крутки: ${m} (${CATEGORIES[catId].name})`;
     }},
-    { name: "Кольцо Хавела", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => {
-      p.modifiers.trapCapBonus = (p.modifiers.trapCapBonus || 0) + 1;
-      p.modifiers.trapCapBonusExpiresAt = Date.now() + 24 * 3600 * 1000;
-      return "Суточный лимит вторжений +1 на 24ч";
+    { name: "Кольцо Хавела", instant: true, desc: "Заполняет 1 слот суточных вторжений на тебе (например, было 0/3 -> станет 1/3, остаётся 2).", apply: (p) => {
+      const now = Date.now();
+      if (!p.modifiers.daily_invasions_reset_at || p.modifiers.daily_invasions_reset_at <= now) {
+        p.modifiers.daily_invasions_received = 0;
+        p.modifiers.daily_invasions_reset_at = now + 24 * 3600 * 1000;
+      }
+      const cap = getDailyInvasionCap(p, now);
+      const before = p.modifiers.daily_invasions_received || 0;
+      const after = Math.min(cap, before + 1);
+      p.modifiers.daily_invasions_received = after;
+      const left = Math.max(0, cap - after);
+      return `Вторжения за сутки: ${after}/${cap} (осталось ${left})`;
     }},
     { name: "Красивый череп", instant: false, desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
     { name: "Свиток знатока", instant: false, desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
@@ -1763,7 +1847,8 @@ async function useTrapBtn(uid, targetPlayerId) {
       targetObj.modifiers.daily_invasions_received = 0;
       targetObj.modifiers.daily_invasions_reset_at = now + 24 * 3600 * 1000;
     }
-    targetObj.modifiers.daily_invasions_received = (targetObj.modifiers.daily_invasions_received || 0) + 1;
+    const cap = getDailyInvasionCap(targetObj, now);
+    targetObj.modifiers.daily_invasions_received = Math.min(cap, (targetObj.modifiers.daily_invasions_received || 0) + 1);
     await sb.from("players").update({ modifiers: targetObj.modifiers }).eq("id", targetObj.id);
   }
 
@@ -2136,7 +2221,7 @@ async function placeRouletteBet() {
 
 function spinWheelAction() {
   const p = getMyPlayer();
-  if (!p || spinning) return;
+  if (!p || spinning || activeSpinSession) return;
   const items = getWheelItems(p);
   if (!items.length) return;
 
@@ -2153,60 +2238,23 @@ function spinWheelAction() {
   const delta = 360 * (isMini ? 8 : 14) + ((targetMod - curMod + 360) % 360);
 
   spinning = true;
-  const durationMs = isMini ? 12000 : 30000;
-  const startTime = performance.now();
-  const startWheel = wheelDeg;
+  activeSpinSession = {
+    startTime: performance.now(),
+    durationMs: isMini ? 12000 : 30000,
+    startWheel: wheelDeg,
+    delta,
+    items,
+    isMini,
+    chosenItem: items[idx]
+  };
   const btn = document.getElementById("spinBtn");
   if (btn) btn.disabled = true;
 
   function frame(now) {
-    const t = Math.min(1, (now - startTime) / durationMs);
-    wheelDeg = startWheel + delta * (1 - Math.pow(1 - t, 3.2));
-    const svg = document.getElementById("wheelSvg");
-    if (svg) svg.style.transform = `rotate(${wheelDeg}deg)`;
-
-    const underItem = getItemUnderPointer(items, wheelDeg);
-    const pointerEl = document.getElementById("wheelPointerLabel");
-    if (pointerEl && underItem) pointerEl.textContent = underItem.game.title;
-
-    const secLeftEl = document.getElementById("wheelCountdown");
-    if (secLeftEl) secLeftEl.textContent = `${Math.max(0, Math.ceil((durationMs - (now - startTime)) / 1000))} сек.`;
-
-    if (t < 1) {
+    if (!activeSpinSession) return;
+    stepSpinSession(now);
+    if (activeSpinSession) {
       requestAnimationFrame(frame);
-    } else {
-      spinning = false;
-      const chosenItem = items[idx];
-
-      if (!isMini) {
-        p.own_roulette_pts = 0;
-        p.enemy_roulette_pts = 0;
-      }
-
-      if (chosenItem.isOracleTrigger) {
-        fetchOraclePool().then(async (poolGames) => {
-          p.modifiers.aiOracleGames = poolGames;
-          p.modifiers.oracleMiniWheelActive = true;
-          p.modifiers.aiOraclePct = 0;
-          await persistPlayer(p);
-        });
-        return;
-      }
-
-      const chosen = chosenItem.game;
-      if (chosen.id < 0) {
-        p.modifiers.aiOraclePickedGame = chosen;
-        p.active_game_id = chosen.id;
-      } else {
-        p.active_game_id = chosen.id;
-      }
-      p.modifiers.oracleMiniWheelActive = false;
-      p.phase = "playing";
-      p.elapsed_sec = 0;
-      p.timer_running = false;
-      p.last_tick = null;
-      if (sb) sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
-      persistPlayer(p);
     }
   }
   requestAnimationFrame(frame);
@@ -2936,9 +2984,10 @@ function renderBoard() {
   `;
 }
 
-function renderFramelessCharacterAndBonfire(p, playerIndex) {
+function renderFramelessCharacterAndBonfire(p) {
   const displayName = cleanNickname(p.name);
-  const portraitSrc = DS_ASSETS.portraits[playerIndex % DS_ASSETS.portraits.length] || "";
+  const pIdx = getPlayerPortraitIndex(p.id);
+  const portraitSrc = DS_ASSETS.portraits[pIdx % DS_ASSETS.portraits.length] || "";
   return `
     <div class="profile-left-col">
       <div class="frameless-shrine">
@@ -2974,7 +3023,6 @@ function renderProfile() {
   }
 
   const now = Date.now();
-  const pIdx = Math.max(0, state.players.findIndex(x => x.id === targetPlayer.id));
   const isReadOnly = !me || targetPlayer.id !== me.id;
   const p = ensurePlayerShape(targetPlayer, now);
   const rivals = state.players.filter(x => x.id !== p.id);
@@ -3142,7 +3190,7 @@ function renderProfile() {
     ${readOnlyBannerHtml}
     <div class="profile-ds-layout">
       <div>
-        ${renderFramelessCharacterAndBonfire(p, pIdx)}
+        ${renderFramelessCharacterAndBonfire(p)}
       </div>
 
       <div>
@@ -3181,7 +3229,7 @@ function renderProfile() {
             <div class="card">
               <h3>✨ Активные эффекты (${p.active_effects.length})</h3>
               ${p.active_effects.length === 0 ? '<p class="muted">Нет активных эффектов.</p>' : p.active_effects.map(e => {
-                const isCapEffect = e.name === "Кольцо Хавела" || e.name === "Высушенные пальцы";
+                const isCapEffect = e.name === "Высушенные пальцы";
                 const timerHint = isCapEffect && capModInfo
                   ? `<div class="muted" style="font-size:11px;color:var(--gold-bright);margin-top:2px;">Лимит +${capModInfo.bonus} спадёт через ${escapeHtml(capModInfo.remainingText)}</div>`
                   : "";
@@ -3219,8 +3267,9 @@ function renderProfile() {
                         ${isOpen ? `
                           <div class="invade-picker-popover">
                             <div class="muted" style="font-size:11px; margin-bottom:6px;">Выберите цель:</div>
-                            ${rivals.map((r, idx) => {
-                              const rPort = DS_ASSETS.portraits[idx % DS_ASSETS.portraits.length] || "";
+                            ${rivals.map(r => {
+                              const rPortIdx = getPlayerPortraitIndex(r.id);
+                              const rPort = DS_ASSETS.portraits[rPortIdx % DS_ASSETS.portraits.length] || "";
                               const rName = cleanNickname(r.name);
                               const rInv = getActiveInvasionsCount(r);
                               const rCap = getDailyInvasionCap(r, now);
