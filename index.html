@@ -105,15 +105,16 @@
 
     .profile-ds-layout {
       display: grid;
-      grid-template-columns: 500px 1fr;
+      grid-template-columns: 220px 1fr;
       gap: 24px;
-      align-items: stretch;
+      align-items: start;
     }
     .profile-left-col {
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
-      min-height: 760px;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 8px;
     }
     .profile-main-grid {
       display: grid;
@@ -123,7 +124,6 @@
     }
     @media (max-width: 1200px) {
       .profile-ds-layout { grid-template-columns: 1fr; }
-      .profile-left-col { min-height: auto; }
     }
     @media (max-width: 960px) {
       .board-layout, .profile-main-grid { grid-template-columns: 1fr; }
@@ -131,31 +131,16 @@
 
     .frameless-shrine {
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
-      gap: 8px;
-      padding: 4px 0 10px;
+      padding: 6px 0;
       width: 100%;
-      flex: 1;
-      position: relative;
-      filter: drop-shadow(0 20px 38px rgba(0, 0, 0, 0.92));
-    }
-    .frameless-portrait {
-      width: 100%;
-      max-width: 440px;
-      height: 820px;
-      max-height: 88vh;
-      object-fit: contain;
-      object-position: bottom center;
-      -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
-      mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
+      filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.9));
     }
     .frameless-bonfire {
-      width: 120px;
-      height: 120px;
+      width: 124px;
+      height: 124px;
       object-fit: contain;
-      margin-bottom: 12px;
-      flex-shrink: 0;
       mix-blend-mode: lighten;
       filter: drop-shadow(0 0 22px rgba(245, 158, 11, 0.65));
       -webkit-mask-image: radial-gradient(circle, #000 54%, transparent 94%);
@@ -163,7 +148,7 @@
     }
     .frameless-caption {
       text-align: center;
-      margin-top: 4px;
+      margin-top: 6px;
       font-family: 'Cinzel', serif;
       color: var(--gold-bright);
       font-size: 16px;
@@ -339,15 +324,6 @@
       cursor: not-allowed;
       background: #171513;
       border-color: #2e2924;
-    }
-    .invade-target-btn.capped .mini-player-icon,
-    .invade-target-btn:disabled .mini-player-icon {
-      filter: grayscale(100%);
-    }
-    .mini-player-icon {
-      width: 24px; height: 24px; border-radius: 4px; object-fit: cover;
-      border: 1px solid var(--gold); background: #0d0b09;
-      display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0;
     }
 
     .rec-item {
@@ -591,11 +567,7 @@
 const DS_ASSETS = {
   bonfire: "./assets/bonfire.gif",
   punishedBannerImg: "",
-  portraits: [
-    "./assets/portraits/player-1.png",
-    "./assets/portraits/player-2.png",
-    "./assets/portraits/player-3.png"
-  ],
+  portraits: [],
   slotIcons: {
     activeInvasions: "./assets/icons/slot-invasions.png",
     normalDice: "./assets/icons/slot-dice-normal.png",
@@ -766,7 +738,7 @@ let authMode = "login";
 let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
-let activeSpinSession = null; // { startTime, durationMs, startWheel, delta, items, isMini, chosenItem }
+let activeSpinSession = null;
 let rollingStep = 0;
 let openTrapPickerUid = null;
 let acTimer = null;
@@ -804,14 +776,6 @@ function getPlayerDisplayName(playerId) {
   const found = state.players.find(p => p.id === playerId || p.user_id === playerId);
   if (found && found.name) return cleanNickname(found.name);
   return cleanNickname(playerId);
-}
-
-function getPlayerPortraitIndex(playerId) {
-  const roster = [...state.players].sort((a, b) =>
-    String(a.created_at || a.id || "").localeCompare(String(b.created_at || b.id || ""))
-  );
-  const idx = roster.findIndex(p => p.id === playerId || p.user_id === playerId);
-  return idx >= 0 ? idx : 0;
 }
 
 function renderPlayerButton(playerId, fallbackName = "") {
@@ -880,8 +844,10 @@ function defaultMods() {
     skip_charged_next_win: false,
     invert_global_pct_next_turn: false,
     dregs_next_turn_pending: false,
+    dregsActive: false,
     exchange_offer_pending: false,
     firekeeper_next_turn_pending: false,
+    firekeeperActive: false,
     oracleMiniWheelActive: false,
     aiOracleGames: [],
     aiOraclePickedGame: null,
@@ -900,11 +866,12 @@ function defaultMods() {
     jinxNextRoll: false,
     fumbleChance50: false,
     avarice_next_turn_pending: false,
+    avariceActive: false,
     lloyd_suppress_active: false,
     lloyd_next_turn_pending: false,
     fogHiddenTarget: null,
     hiddenScoreParam: null,
-    nextRollEventBoost: null,
+    whiteSoapstoneBuff: null, // { mode: 'short8' | 'pre2012' | 'post2012' | 'cat10', catId, catName }
     trapCapBonus: 0,
     trapCapBonusExpiresAt: 0,
     trapCapPenalty: 0,
@@ -915,6 +882,7 @@ function defaultMods() {
     witherMods: false,
     silenceNextPos: false,
     blockRemovePosCharges: 0,
+    purgingStoneCharges: 0,
     blockNegCharges: 0
   };
 }
@@ -938,6 +906,7 @@ function ensurePlayerShape(pl, now = Date.now()) {
   const mergedMods = { ...defaultMods(), ...(pl.modifiers || {}) };
   mergedMods.charged_rolls = Math.max(0, Math.floor(Number(mergedMods.charged_rolls) || 0));
   mergedMods.trap_rolls = Math.max(0, Math.floor(Number(mergedMods.trap_rolls) || 0));
+  mergedMods.purgingStoneCharges = Math.max(0, Math.floor(Number(mergedMods.purgingStoneCharges) || 0));
   normalizeTrapCapMod(mergedMods, now);
 
   if (!mergedMods.daily_invasions_reset_at || mergedMods.daily_invasions_reset_at <= now) {
@@ -1276,7 +1245,6 @@ async function resetEventToFreshStart() {
   openTrapPickerUid = null;
   punishedBannerText = "";
 
-  // В локальном стейте обнуляем всех игроков, историю и ставки, чтобы экран сразу стал чистым
   state.players = state.players.map(pl => buildFreshStartPlayer(pl, now));
   state.history = [];
   state.bets = [];
@@ -1293,7 +1261,7 @@ async function resetEventToFreshStart() {
       const { error } = await sb.from("players").update(freshMe).eq("id", freshMe.id).eq("user_id", state.user.id);
       if (error) showErr(error.message);
     }
-    showErr("Сброшен твой профиль и твои записи. Чтобы обнулить остальных игроков из-за RLS в Supabase — выполни SQL-скрипт из ответа.");
+    showErr("Сброшен твой профиль и твои записи. Чтобы обнулить остальных игроков из-за RLS в Supabase — выполни SQL-скрипт.");
   }
 }
 
@@ -1371,6 +1339,14 @@ async function commitPlayerState(pl) {
   }
 }
 
+function tryConsumePurgingStone(target, sourceLabel) {
+  if ((target.modifiers.purgingStoneCharges || 0) <= 0) return false;
+  target.modifiers.purgingStoneCharges -= 1;
+  const stoneIdx = target.active_effects.findIndex(e => e.name === "Камень очищения");
+  if (stoneIdx >= 0) target.active_effects.splice(stoneIdx, 1);
+  return true;
+}
+
 async function cheatGiveToInventory() {
   const targetId = document.getElementById("cheatTargetSelect")?.value;
   const idx = parseInt(document.getElementById("cheatEffectSelect")?.value, 10) || 0;
@@ -1409,14 +1385,10 @@ async function cheatApplyNow() {
   if (!chosen) return;
 
   const badgeKind = branch === "pos" ? "good" : (branch === "neg" ? "bad" : "neutral");
-  const isManualEffect = !chosen.instant || !!chosen.manualUse;
   let summary = "";
 
-  if (isManualEffect && target.modifiers.avariceActive && Math.random() < 0.5) {
-    summary = `Символ алчности (50%): осечка! «${chosen.name}» не сработал.`;
-    if (!chosen.instant) {
-      target.active_effects.push({ id: Date.now() + Math.random(), kind: branch, name: chosen.name, desc: chosen.desc });
-    }
+  if (badgeKind === "neg" && tryConsumePurgingStone(target, chosen.name)) {
+    summary = `Камень очищения автоматически развеял «${chosen.name}»!`;
   } else if (badgeKind === "neg" && target.modifiers.blockNegCharges > 0) {
     target.modifiers.blockNegCharges -= 1;
     summary = `Защита заблокировала «${chosen.name}».`;
@@ -1425,7 +1397,8 @@ async function cheatApplyNow() {
     if (chosen.name === "Глаза Хранительницы Огня" && target.modifiers.firekeeperActive && (target.modifiers.charged_rolls || 0) >= 1) {
       target.modifiers.exchange_offer_pending = true;
     }
-    if (!chosen.instant) {
+    const shouldPushActive = (!chosen.instant || chosen.keepInActive) && (badgeKind !== "good" || chosen.name !== "Камень очищения" || (target.modifiers.purgingStoneCharges || 0) > 0);
+    if (shouldPushActive) {
       target.active_effects.push({ id: Date.now() + Math.random(), kind: branch, name: chosen.name, desc: chosen.desc });
     }
   }
@@ -1626,6 +1599,14 @@ function recordUsedTurnEffect(p, effectName) {
   if (!p.modifiers.usedTurnEffects.includes(effectName)) p.modifiers.usedTurnEffects.push(effectName);
 }
 
+function checkAvariceMisfire(p, effectName) {
+  if (p.modifiers.avariceActive && Math.random() < 0.5) {
+    recordUsedTurnEffect(p, effectName);
+    return true;
+  }
+  return false;
+}
+
 const FANTASY_EFFECTS = {
   pos: [
     { name: "Маленькая душа", instant: true, desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
@@ -1667,22 +1648,26 @@ const FANTASY_EFFECTS = {
       p.modifiers.blockRemovePosCharges += 1;
       return "Защита от снятия баффов активна";
     }},
-    { name: "Камень очищения", instant: true, manualUse: true, desc: "Сбрасывает случайный негативный эффект или блокирует следующий.", apply: (p) => {
+    { name: "Камень очищения", instant: true, keepInActive: true, desc: "Сбрасывает случайный негативный эффект, иначе остаётся в активных и автоматически гасит следующий негатив.", apply: (p) => {
       const idx = p.active_effects.findIndex(e => e.kind === "neg");
       if (idx >= 0) {
         const rem = p.active_effects.splice(idx, 1)[0];
         recordUsedTurnEffect(p, rem.name);
         return `Снят негатив: ${rem.name}`;
       }
-      p.modifiers.blockNegCharges += 1;
-      return "Защита от следующего негатива активна";
+      p.modifiers.purgingStoneCharges = (p.modifiers.purgingStoneCharges || 0) + 1;
+      return "Камень очищения в активных эффектах (автосработает на следующий негатив)";
     }},
-    { name: "Белый мелок", instant: false, manualUse: true, desc: "Следующая крутка получает бонус события.", apply: (p) => {
-      const modes = ["pre2012", "post2012", "short8", "cat10"];
-      const m = modes[Math.floor(Math.random() * modes.length)];
+    { name: "Белый мелок", instant: false, desc: "Даёт 1 из 4 бонусов за игру: <8ч (+7 очк.), до 2012 (+15%), после 2012 (+10%) или случайная категория (+10%).", apply: (p) => {
+      const modes = ["short8", "pre2012", "post2012", "cat10"];
+      const mode = modes[Math.floor(Math.random() * modes.length)];
       const catId = Math.floor(Math.random() * 7) + 1;
-      p.modifiers.nextRollEventBoost = { mode: m, catId };
-      return `Буст крутки: ${m} (${CATEGORIES[catId].name})`;
+      const catName = CATEGORIES[catId].name;
+      p.modifiers.whiteSoapstoneBuff = { mode, catId, catName };
+      if (mode === "short8") return "Белый мелок: если игра <8ч HLTB — +7 очков после прохождения";
+      if (mode === "pre2012") return "Белый мелок: если игра до 2012 года — +15% очков после прохождения";
+      if (mode === "post2012") return "Белый мелок: если игра после 2012 года — +10% очков после прохождения";
+      return `Белый мелок: если игра категории «${catName}» — +10% очков после прохождения`;
     }},
     { name: "Кольцо Хавела", instant: true, desc: "Заполняет 1 слот суточных вторжений на тебе (например, было 0/3 -> станет 1/3, остаётся 2).", apply: (p) => {
       const now = Date.now();
@@ -1697,8 +1682,8 @@ const FANTASY_EFFECTS = {
       const left = Math.max(0, cap - after);
       return `Вторжения за сутки: ${after}/${cap} (осталось ${left})`;
     }},
-    { name: "Красивый череп", instant: false, desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
-    { name: "Свиток знатока", instant: false, desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
+    { name: "Красивый череп", instant: false, manualUse: true, desc: "Разрешён минимальный уровень сложности (кроме режима бога / отключения врагов).", apply: (p) => { p.modifiers.minDiff = true; return "Разрешён минимум сложности"; } },
+    { name: "Свиток знатока", instant: false, manualUse: true, desc: "Разрешены гайды, любая информация, гличи, баги и абузы.", apply: (p) => { p.modifiers.noGuides = false; return "Разрешены гайды и абузы"; } }
   ],
   neutral: [
     { name: "Ржавая монета", instant: true, desc: "+1 за каждый негатив/вторжение и -1 за каждый положительный эффект.", apply: (p) => {
@@ -1708,7 +1693,7 @@ const FANTASY_EFFECTS = {
       p.points += delta;
       return `Монета: ${delta >= 0 ? "+" : ""}${delta} очк.`;
     }},
-    { name: "Ржавая золотая монета", instant: true, manualUse: true, desc: "Сбрасывает случайный активный эффект (считается использованным в ходу).", apply: (p) => {
+    { name: "Ржавая золотая монета", instant: true, desc: "Сбрасывает случайный активный эффект (считается использованным в ходу).", apply: (p) => {
       if (!p.active_effects.length) return "Сбрасывать нечего";
       const idx = Math.floor(Math.random() * p.active_effects.length);
       const rem = p.active_effects.splice(idx, 1)[0];
@@ -1731,7 +1716,7 @@ const FANTASY_EFFECTS = {
       p.modifiers.bloodring_next_turn_pending = true;
       return "+1 белый кубик; на след. ходу обычный бросок — только нейтр./нег.";
     }},
-    { name: "Глаза Хранительницы Огня", instant: true, manualUse: true, desc: "На следующем ходу: выбор между обменом 1 белого кубика на 3 обычных или бесплатным перебросом обычного (сбрасывается в конце хода).", apply: (p) => {
+    { name: "Глаза Хранительницы Огня", instant: true, desc: "На следующем ходу: выбор между обменом 1 белого кубика на 3 обычных или бесплатным перебросом обычного (сбрасывается в конце хода).", apply: (p) => {
       p.modifiers.firekeeper_next_turn_pending = true;
       return "Глаза Хранительницы Огня активны на следующий ход (сброс в конце хода).";
     }}
@@ -1745,14 +1730,14 @@ const FANTASY_EFFECTS = {
       p.modifiers.fogHiddenTarget = modsList[Math.floor(Math.random() * modsList.length)];
       return "Эффект тумана откроется после прохождения";
     }},
-    { name: "Ключ беглого преступника", instant: true, manualUse: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
+    { name: "Ключ беглого преступника", instant: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
       p.modifiers.daily_invasions_received = 0;
       p.active_effects = p.active_effects.filter(e => e.kind !== "trap" && !e.fromTrap);
       return "Активные вторжения сброшены (0/лимит)";
     }},
-    { name: "Символ алчности", instant: false, desc: "На следующем ходу эффекты, применяемые вручную (кроме моментальных и авто), с шансом 50% дают осечку и держатся до конца хода.", apply: (p) => {
+    { name: "Символ алчности", instant: false, desc: "На следующем ходу ручная активация положительных эффектов с шансом 50% даёт осечку (сбрасывается в конце хода).", apply: (p) => {
       p.modifiers.avarice_next_turn_pending = true;
-      return "Символ алчности заряжен на следующий ход (50% осечка на ручные эффекты, сброс в конце хода)";
+      return "Символ алчности заряжен на следующий ход (50% осечка при ручной активации баффов)";
     }},
     { name: "Высушенные пальцы", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => {
       p.modifiers.trapCapBonus = (p.modifiers.trapCapBonus || 0) + 1;
@@ -1777,6 +1762,8 @@ const FANTASY_EFFECTS = {
       p.active_effects = p.active_effects.filter(e => e.kind !== "pos");
       p.modifiers.scoreMult = 1;
       p.modifiers.finalBonusPct = 0;
+      p.modifiers.purgingStoneCharges = 0;
+      p.modifiers.whiteSoapstoneBuff = null;
       return "Все положительные эффекты сняты";
     }},
     { name: "Навозный пирог", instant: true, desc: "Теряешь случайный положительный эффект.", apply: (p) => {
@@ -1787,6 +1774,8 @@ const FANTASY_EFFECTS = {
       const idx = p.active_effects.findIndex(e => e.kind === "pos");
       if (idx === -1) return "Положительных эффектов нет";
       const rem = p.active_effects.splice(idx, 1)[0];
+      if (rem.name === "Камень очищения") p.modifiers.purgingStoneCharges = Math.max(0, (p.modifiers.purgingStoneCharges || 0) - 1);
+      if (rem.name === "Белый мелок") p.modifiers.whiteSoapstoneBuff = null;
       return `Потерян эффект: ${rem.name}`;
     }},
     { name: "Табличка чемпиона", instant: false, desc: "Требуется максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
@@ -1950,21 +1939,18 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         desc = chosen.desc;
         badgeKind = chosenBranch === "pos" ? "good" : (chosenBranch === "neg" ? "bad" : "neutral");
 
-        const isManualEffect = !chosen.instant || !!chosen.manualUse;
-        if (isManualEffect && p.modifiers.avariceActive && Math.random() < 0.5) {
-          summary = `Символ алчности (50%): осечка! «${chosen.name}» не сработал (остаётся до конца хода).`;
-          if (!chosen.instant && (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg")) {
-            p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
-          }
+        if (badgeKind === "neg" && tryConsumePurgingStone(p, chosen.name)) {
+          summary = `Камень очищения автоматически снял негатив «${chosen.name}»!`;
         } else if (badgeKind === "neg" && p.modifiers.blockNegCharges > 0) {
           p.modifiers.blockNegCharges -= 1;
-          summary = `Очищение / защита заблокировала «${chosen.name}»!`;
+          summary = `Защита заблокировала «${chosen.name}»!`;
         } else {
           summary = chosen.apply(p, state);
           if (chosen.name === "Глаза Хранительницы Огня" && p.modifiers.firekeeperActive && (p.modifiers.charged_rolls || 0) >= 1) {
             p.modifiers.exchange_offer_pending = true;
           }
-          if (!chosen.instant && (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg")) {
+          const shouldPushActive = (!chosen.instant || chosen.keepInActive) && (badgeKind !== "good" || chosen.name !== "Камень очищения" || (p.modifiers.purgingStoneCharges || 0) > 0);
+          if (shouldPushActive) {
             p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
           }
         }
@@ -1991,11 +1977,6 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
 async function acceptChargedExchange() {
   const p = getMyPlayer();
   if (!p || !p.modifiers.exchange_offer_pending) return;
-  if (p.modifiers.avariceActive && Math.random() < 0.5) {
-    recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
-    await persistPlayer(p);
-    return;
-  }
   p.modifiers.exchange_offer_pending = false;
   if ((p.modifiers.charged_rolls || 0) >= 1) {
     p.modifiers.charged_rolls -= 1;
@@ -2008,11 +1989,6 @@ async function acceptChargedExchange() {
 async function declineChargedExchange() {
   const p = getMyPlayer();
   if (!p) return;
-  if (p.modifiers.avariceActive && Math.random() < 0.5) {
-    recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
-    await persistPlayer(p);
-    return;
-  }
   p.modifiers.exchange_offer_pending = false;
   recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
   await rollSixDiceMode("normal", true);
@@ -2263,8 +2239,7 @@ function spinWheelAction() {
 async function useRerollAction() {
   const p = getMyPlayer();
   if (!p || p.modifiers.rerolls <= 0) return;
-  if (p.modifiers.avariceActive && Math.random() < 0.5) {
-    recordUsedTurnEffect(p, "Косточка возвращения");
+  if (checkAvariceMisfire(p, "Косточка возвращения")) {
     await persistPlayer(p);
     return;
   }
@@ -2372,8 +2347,30 @@ async function confirmEndGame() {
       notes.push(`Спринт <8ч (+${activeEv.shortHltbBonus})`);
     }
 
+    const wsBuff = p.modifiers.whiteSoapstoneBuff;
+    if (wsBuff?.mode === "short8" && hltbHours < 8) {
+      pts += 7;
+      notes.push("Белый мелок <8ч (+7)");
+    }
+
     const invSign = p.modifiers.dregsActive ? -1 : 1;
     let pctSum = p.modifiers.finalBonusPct || 0;
+    if (wsBuff) {
+      if (wsBuff.mode === "pre2012" && g.release_year && g.release_year < 2012) {
+        pctSum += 0.15;
+        notes.push("Белый мелок до 2012 (+15%)");
+      } else if (wsBuff.mode === "post2012" && g.release_year && g.release_year > 2012) {
+        pctSum += 0.10;
+        notes.push("Белый мелок после 2012 (+10%)");
+      } else if (wsBuff.mode === "cat10" && wsBuff.catId) {
+        const matchesWsCat = Number(wsBuff.catId) === 7 ? isStrictCategory7Game(g) : (getGameCategoryId(g) === Number(wsBuff.catId));
+        if (matchesWsCat) {
+          pctSum += 0.10;
+          notes.push(`Белый мелок (${wsBuff.catName}, +10%)`);
+        }
+      }
+    }
+
     if (activeEv) {
       if (activeEv.pctPre2012 && g.release_year && g.release_year < 2012) {
         pctSum += activeEv.pctPre2012 * invSign;
@@ -2986,15 +2983,9 @@ function renderBoard() {
 
 function renderFramelessCharacterAndBonfire(p) {
   const displayName = cleanNickname(p.name);
-  const pIdx = getPlayerPortraitIndex(p.id);
-  const portraitSrc = DS_ASSETS.portraits[pIdx % DS_ASSETS.portraits.length] || "";
   return `
     <div class="profile-left-col">
       <div class="frameless-shrine">
-        ${portraitSrc
-          ? `<img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(displayName)}" class="frameless-portrait" onerror="this.style.display='none';" />`
-          : ""
-        }
         <img src="${escapeHtml(DS_ASSETS.bonfire)}" alt="Костёр" class="frameless-bonfire" onerror="this.style.display='none';" />
       </div>
       <div class="frameless-caption">${escapeHtml(displayName)}</div>
@@ -3268,8 +3259,6 @@ function renderProfile() {
                           <div class="invade-picker-popover">
                             <div class="muted" style="font-size:11px; margin-bottom:6px;">Выберите цель:</div>
                             ${rivals.map(r => {
-                              const rPortIdx = getPlayerPortraitIndex(r.id);
-                              const rPort = DS_ASSETS.portraits[rPortIdx % DS_ASSETS.portraits.length] || "";
                               const rName = cleanNickname(r.name);
                               const rInv = getActiveInvasionsCount(r);
                               const rCap = getDailyInvasionCap(r, now);
@@ -3279,13 +3268,7 @@ function renderProfile() {
                                         class="invade-target-btn ${capped ? 'capped' : ''}"
                                         ${capped ? 'disabled' : ''}
                                         onclick="useTrapBtn('${escapeHtml(t.uid)}', '${escapeHtml(r.id)}')">
-                                  <span style="display:flex; align-items:center; gap:8px; min-width:0;">
-                                    ${rPort
-                                      ? `<img src="${escapeHtml(rPort)}" alt="" class="mini-player-icon" onerror="this.style.display='none'" />`
-                                      : `<span class="mini-player-icon">⚔</span>`
-                                    }
-                                    <span>${escapeHtml(rName)}</span>
-                                  </span>
+                                  <span>${escapeHtml(rName)}</span>
                                   <span class="muted" style="font-size:11px;">${rInv}/${rCap}</span>
                                 </button>
                               `;
