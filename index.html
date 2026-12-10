@@ -449,6 +449,11 @@
   <div class="modal" id="diceEffectModalBody"></div>
 </div>
 
+<!-- МОДАЛКА РЕЗУЛЬТАТА КОЛЕСА ("ПРИНЯТЬ" / "РЕРОЛЛ") -->
+<div class="modal-bg" id="wheelChoiceModal">
+  <div class="modal" id="wheelChoiceModalBody"></div>
+</div>
+
 <!-- МОДАЛКА ВТОРЖЕНИЯ ("ХОЗЯИН УГЛЕЙ НАКАЗАН" + "ОК") -->
 <div class="modal-bg" id="punishedModal">
   <div class="modal ds-punished-modal" id="punishedModalBody"></div>
@@ -542,7 +547,7 @@
     <textarea id="endReview" rows="3" placeholder="Впечатления или причина дропа..." style="margin:6px 0 14px;"></textarea>
     <div style="display:flex; gap:8px; justify-content:flex-end;">
       <button onclick="closeEndModal()">Отмена</button>
-      <button id="endConfirmBtn" class="good" onclick="confirmEndGame()">Сохранить</button>
+      <button id="endConfirmBtn" class="good" onclick="confirmEndGame()">Отправить</button>
     </div>
   </div>
 </div>
@@ -709,6 +714,7 @@ let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
 let activeSpinSession = null;
+let pendingWheelChoice = null; // { chosenItem, isMini, gameObj }
 let rollingStep = 0;
 let acTimer = null;
 let acResults = [];
@@ -811,6 +817,7 @@ function defaultMods() {
     daily_invasions_reset_at: 0,
     next_normal_not_positive: false,
     bloodring_next_turn_pending: false,
+    bloodring_active_this_turn: false,
     bloodring_white_on_win: false,
     skip_charged_next_win: false,
     dregs_next_turn_pending: false,
@@ -831,8 +838,9 @@ function defaultMods() {
     maxDiff: false,
     fastPenalty: false,
     heavyBurden: false,
-    avarice_next_turn_pending: false,
-    avariceActive: false,
+    // Символ алчности: ожидание следующего хода -> активен весь следующий ход -> сгорает после конца второго полного хода
+    avarice_wait_next_turn: false,
+    avarice_active_turn: false,
     lloyd_suppress_active: false,
     fogHiddenTarget: null,
     hiddenScoreParam: null,
@@ -884,7 +892,7 @@ function ensurePlayerShape(pl, now = Date.now()) {
   mergedMods.daily_invasions_received = Math.min(capNow, Math.max(0, Math.floor(Number(mergedMods.daily_invasions_received) || 0)));
 
   const normalizedLastDice = pl.last_dice
-    ? { ...pl.last_dice, pendingAccept: !!pl.last_dice.pendingAccept }
+    ? { ...pl.last_dice, pendingAccept: !!pl.last_dice.pendingAccept, pendingInvasion: !!pl.last_dice.pendingInvasion }
     : null;
 
   return {
@@ -1049,16 +1057,16 @@ async function initApp() {
     sb.channel("event-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
         const curMe = getMyPlayer();
-        if (!spinning && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) reloadAll();
+        if (!spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion) reloadAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, () => {
-        if (!spinning) reloadAll();
+        if (!spinning && !pendingWheelChoice) reloadAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "roulette_bets" }, () => {
-        if (!spinning) reloadAll();
+        if (!spinning && !pendingWheelChoice) reloadAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "games" }, () => {
-        if (!spinning) reloadAll();
+        if (!spinning && !pendingWheelChoice) reloadAll();
       })
       .subscribe();
   } catch (err) {
@@ -1073,7 +1081,7 @@ async function reloadAll() {
   if (!sb) return;
   try {
     const prevMe = getMyPlayer();
-    const keepPendingDice = prevMe && prevMe.last_dice?.pendingAccept ? { ...prevMe.last_dice } : null;
+    const keepPendingDice = prevMe && (prevMe.last_dice?.pendingAccept || prevMe.last_dice?.pendingInvasion) ? { ...prevMe.last_dice } : null;
 
     const [pRes, gRes, hRes, bRes] = await Promise.all([
       sb.from("players").select("*").order("points", { ascending: false }),
@@ -1087,7 +1095,7 @@ async function reloadAll() {
     if (pRes.data) {
       state.players = pRes.data.map(pl => {
         const shaped = ensurePlayerShape(pl, now);
-        if (keepPendingDice && state.user && shaped.user_id === state.user.id && !shaped.last_dice?.pendingAccept) {
+        if (keepPendingDice && state.user && shaped.user_id === state.user.id && !(shaped.last_dice?.pendingAccept || shaped.last_dice?.pendingInvasion)) {
           shaped.last_dice = keepPendingDice;
         }
         return shaped;
@@ -1211,6 +1219,7 @@ async function resetEventToFreshStart() {
   rollingStep = 0;
   spinning = false;
   activeSpinSession = null;
+  pendingWheelChoice = null;
   punishedBannerText = "";
 
   state.players = state.players.map(pl => buildFreshStartPlayer(pl, now));
@@ -1346,6 +1355,14 @@ function acquireEffectIntoPlayer(target, branch, chosen) {
     }
   }
 
+  // Взаимоуничтожение Осколка эстуса и Таблицы чемпиона
+  if (chosen.name === "Таблица чемпиона" && target.modifiers.minDiff) {
+    target.modifiers.minDiff = false;
+    const shardIdx = target.active_effects.findIndex(e => e.name === "Осколок эстуса" || e.name === "Осколок эстуса (активен)");
+    if (shardIdx >= 0) target.active_effects.splice(shardIdx, 1);
+    return "Таблица чемпиона и Осколок эстуса нейтрализовали друг друга!";
+  }
+
   if (chosen.modeType === "manual") {
     target.active_effects.push({
       id: Date.now() + Math.random(),
@@ -1369,7 +1386,8 @@ function acquireEffectIntoPlayer(target, branch, chosen) {
         modeType: chosen.modeType || "auto",
         name: chosen.name,
         desc: summary || chosen.desc,
-        upgraded: false
+        upgraded: false,
+        turnsLeft: chosen.turnsLifespan || null
       });
     }
   }
@@ -1426,37 +1444,67 @@ function stepSpinSession(now = performance.now()) {
     const p = getMyPlayer();
     if (!p) return;
 
-    if (!isMini) {
-      p.own_roulette_pts = 0;
-      p.enemy_roulette_pts = 0;
-    }
-
     if (chosenItem.isOracleTrigger) {
-      fetchOraclePool().then(async (poolGames) => {
+      fetchOraclePool().then((poolGames) => {
         const filteredOracle = filterGamesByPlayerConstraints(p, poolGames, { minHltb: 4, maxHltb: 30 });
         p.modifiers.aiOracleGames = filteredOracle;
         p.modifiers.oracleMiniWheelActive = true;
         p.modifiers.aiOraclePct = 0;
-        await persistPlayer(p);
+        pendingWheelChoice = {
+          isMini: false,
+          isOracleTrigger: true,
+          gameObj: chosenItem.game
+        };
+        render();
       });
       return;
     }
 
-    const chosen = chosenItem.game;
-    if (chosen.id < 0) {
-      p.modifiers.aiOraclePickedGame = chosen;
-      p.active_game_id = chosen.id;
-    } else {
-      p.active_game_id = chosen.id;
-    }
-    p.modifiers.oracleMiniWheelActive = false;
-    p.phase = "playing";
-    p.elapsed_sec = 0;
-    p.timer_running = false;
-    p.last_tick = null;
-    if (sb) sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
-    persistPlayer(p);
+    pendingWheelChoice = {
+      isMini,
+      isOracleTrigger: false,
+      gameObj: chosenItem.game
+    };
+    render();
   }
+}
+
+async function acceptWheelChoice() {
+  const p = getMyPlayer();
+  const choice = pendingWheelChoice;
+  if (!p || !choice) return;
+  pendingWheelChoice = null;
+
+  if (choice.isOracleTrigger) {
+    await persistPlayer(p);
+    return;
+  }
+
+  p.own_roulette_pts = 0;
+  p.enemy_roulette_pts = 0;
+
+  const chosen = choice.gameObj;
+  if (chosen.id < 0) {
+    p.modifiers.aiOraclePickedGame = chosen;
+    p.active_game_id = chosen.id;
+  } else {
+    p.active_game_id = chosen.id;
+  }
+  p.modifiers.oracleMiniWheelActive = false;
+  p.phase = "playing";
+  p.elapsed_sec = 0;
+  p.timer_running = false;
+  p.last_tick = null;
+  if (sb) sb.from("roulette_bets").delete().eq("beneficiary_player_id", p.id).then(() => {});
+  await persistPlayer(p);
+}
+
+function rerollWheelChoice() {
+  const p = getMyPlayer();
+  if (!p) return;
+  pendingWheelChoice = null;
+  render();
+  spinWheelAction();
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -1485,7 +1533,7 @@ setInterval(() => {
     }
   }
   const curMe = getMyPlayer();
-  if (expiredAny && !spinning && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) {
+  if (expiredAny && !spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion) {
     render();
   }
 
@@ -1698,7 +1746,7 @@ const FANTASY_EFFECTS = {
       return `Зарядов автозащиты от негатива: ${p.modifiers.purgingStoneCharges}.`;
     }},
     { name: "Красивый череп", modeType: "manual", when: "before_wheel", whenLabel: "до этапа колеса", desc: "Ручной (до этапа колеса) — пропускает колесо, заменяя игру просмотром кино/сериала/аниме (~1.5ч) за 30 душ." },
-    { name: "Осколок эстуса", modeType: "manual", when: "playing", whenLabel: "во время игры", desc: "Ручной (во время игры) — разрешает минимальный уровень сложности (без бессмертия/режима бога)." },
+    { name: "Осколок эстуса", modeType: "manual", when: "playing", whenLabel: "во время игры", desc: "Ручной (во время игры) — разрешает самый лёгкий уровень сложности (без бессмертия/режима бога)." },
     { name: "Свиток знатока", modeType: "manual", when: "playing", whenLabel: "во время игры", desc: "Ручной (во время игры) — разрешает гайды, прохождения, спидраны, гличи, баги и абузы." },
     { name: "Косточка возвращения", modeType: "manual", when: "after_wheel", whenLabel: "после колеса до игры", desc: "Ручной (после колеса, до игры) — совершает реролл колеса (кроме Маленькой куклы)." }
   ],
@@ -1717,14 +1765,14 @@ const FANTASY_EFFECTS = {
       recordUsedTurnEffect(p, rem.name);
       return `Сброшен эффект: ${rem.name}`;
     }},
-    { name: "Глаза Хранительницы Огня", modeType: "auto", desc: "Нейтральный — можете отказаться от броска белых костей в текущем ходу и получить 3 обычных (переброс при отказе).", apply: (p) => {
+    { name: "Глаза Хранительницы Огня", modeType: "auto", turnsLifespan: 1, desc: "Нейтральный — в текущем ходу можете отказаться от броска белых костей и получить 3 обычных (переброс при отказе). Действует до конца текущего хода.", apply: (p) => {
       p.modifiers.exchange_offer_pending = true;
-      return "Доступен обмен 1 белого куба на 3 обычных (или переброс).";
+      return "Действует до конца текущего хода: можно обменять белый бросок на 3 обычных или перебросить.";
     }},
-    { name: "Кровавое кольцо Картуса", modeType: "auto", desc: "Нейтральный — +1 белый кубик за прохождение игры в следующем ходу, но следующий обычный бросок — только нейтральный/негативный.", apply: (p) => {
+    { name: "Кровавое кольцо Картуса", modeType: "auto", turnsLifespan: 2, desc: "Нейтральный — +1 белый кубик за прохождение игры в следующем ходу, а следующий обычный бросок — только нейтральный/негативный. Действует до конца следующего хода.", apply: (p) => {
       p.modifiers.bloodring_next_turn_pending = true;
       p.modifiers.next_normal_not_positive = true;
-      return "Следующий обычный бросок без позитива; +1 белый куб за прохождение в следующем ходу.";
+      return "Ждёт следующего хода: следующий обычный бросок без позитива, за прохождение в следующем ходу +1 белый куб.";
     }},
     { name: "Список рыцарей", modeType: "auto", desc: "Нейтральный — следующее колесо содержит только игры случайной категории.", apply: (p) => {
       const catId = Math.floor(Math.random() * 7) + 1;
@@ -1763,9 +1811,9 @@ const FANTASY_EFFECTS = {
       p.modifiers.daily_invasions_received = 0;
       return "Счётчик суточных вторжений обнулён (0/лимит).";
     }},
-    { name: "Символ алчности", modeType: "auto", desc: "Отрицательный — ручная активация позитивных эффектов в следующем ходу может провалиться с шансом 50%.", apply: (p) => {
-      p.modifiers.avarice_next_turn_pending = true;
-      return "Символ алчности активируется на следующий ход (50% провал ручных баффов).";
+    { name: "Символ алчности", modeType: "auto", turnsLifespan: 2, desc: "Отрицательный — лежит в инвентаре до конца следующего хода; в текущем ходу не действует, на следующий ход ручная активация позитивных эффектов проваливается с шансом 50%. Исчезает после конца второго полного хода.", apply: (p) => {
+      p.modifiers.avarice_wait_next_turn = true;
+      return "Лежит в инвентаре: в текущем ходу не действует, на следующий ход 50% провал ручных позитивных эффектов, исчезнет после конца следующего хода.";
     }},
     { name: "Высушенные пальцы", modeType: "auto", desc: "Отрицательный — максимальное количество вторжений на вас увеличивается на +1 на 24 часа.", apply: (p) => {
       p.modifiers.trapCapBonus = (p.modifiers.trapCapBonus || 0) + 1;
@@ -1776,15 +1824,15 @@ const FANTASY_EFFECTS = {
       p.modifiers.heavyBurden = true;
       return "Штраф Цепи заключённого активен.";
     }},
-    { name: "Гнилая смола", modeType: "instant", noInventory: true, desc: "Отрицательный — потеряйте 1 душу за каждые 3 броска обычных костей в этом ходу.", apply: (p) => {
-      const totalRollsThisTurn = (p.rolls || 0) + 1;
-      const loss = Math.max(1, Math.floor(totalRollsThisTurn / 3));
+    { name: "Гнилая смола", modeType: "instant", turnsLifespan: 1, noInventory: true, desc: "Отрицательный — потеряйте 1 душу за каждые 3 броска обычных костей, которые вы должны совершить в этом ходу.", apply: (p) => {
+      const remainingNormalRollsThisTurn = (p.rolls || 0) + 1;
+      const loss = Math.max(1, Math.floor(remainingNormalRollsThisTurn / 3));
       p.points -= loss;
-      return `Гнилая смола отняла -${loss} душ (за броски в ходу).`;
+      return `Гнилая смола отняла -${loss} душ (из расчёта на ${remainingNormalRollsThisTurn} обычн. бросков в этом ходу).`;
     }},
-    { name: "Отбросы великой души", modeType: "auto", desc: "Отрицательный — на следующий ход 4 ковенанта глобальных событий дают обратный эффект (минус вместо плюса).", apply: (p) => {
+    { name: "Отбросы великой души", modeType: "auto", turnsLifespan: 2, desc: "Отрицательный — на следующий ход 4 ковенанта глобальных событий дают обратный эффект (минус вместо плюса). Лежит до конца следующего хода.", apply: (p) => {
       p.modifiers.dregs_next_turn_pending = true;
-      return "Отбросы великой души сработают на следующий ход.";
+      return "Ждёт следующего хода: на следующий ход эффекты 4 ковенантов инвертируются (исчезнет после конца следующего хода).";
     }},
     { name: "Кости чемпиона", modeType: "instant", noInventory: true, desc: "Отрицательный — примените на себя случайное вторжение.", apply: (p) => {
       const tr = pickRandomTrap();
@@ -1820,10 +1868,12 @@ const FANTASY_EFFECTS = {
       if (victim.name === "Белый мелок") p.modifiers.whiteSoapstoneBuff = null;
       return `Потерян позитивный эффект: ${victim.name}`;
     }},
-    { name: "Таблица чемпиона", modeType: "auto", desc: "Отрицательный — следующая игра проходится на максимальном уровне сложности (кроме режима 1 жизни).", apply: (p) => {
+    { name: "Таблица чемпиона", modeType: "auto", desc: "Отрицательный — следующая игра проходится на максимальном уровне сложности (кроме режима 1 жизни). При наличии Осколка эстуса убирает оба.", apply: (p) => {
       if (p.modifiers.minDiff) {
         p.modifiers.minDiff = false;
-        return "Таблица чемпиона и Осколок эстуса нивелировали друг друга!";
+        const shardIdx = p.active_effects.findIndex(e => e.name === "Осколок эстуса" || e.name === "Осколок эстуса (активен)");
+        if (shardIdx >= 0) p.active_effects.splice(shardIdx, 1);
+        return "Таблица чемпиона и Осколок эстуса нейтрализовали друг друга!";
       }
       p.modifiers.maxDiff = true;
       return "Следующая игра требуется на макс. сложности.";
@@ -1917,7 +1967,7 @@ async function resolvePendingInvasion(targetPlayerId) {
   if (!target || !trap) return;
   if (target.id !== me.id && isTargetInvasionCapped(target, Date.now())) return;
 
-  const resMsg = applyTrapEffectToTarget(target, trap, me);
+  applyTrapEffectToTarget(target, trap, me);
   me.last_dice = null;
   rollingStep = 0;
 
@@ -1926,6 +1976,15 @@ async function resolvePendingInvasion(targetPlayerId) {
 
   punishedBannerText = "ХОЗЯИН УГЛЕЙ НАКАЗАН";
   render();
+}
+
+async function fizzlePendingInvasionNoTargets() {
+  const me = getMyPlayer();
+  if (!me || !me.last_dice?.pendingInvasion) return;
+  me.last_dice = null;
+  rollingStep = 0;
+  showErr("Нет доступных целей для вторжения (лимиты заполнены) — вторжение сгорело.");
+  await persistPlayer(me);
 }
 
 async function acceptRedEyeOrb() {
@@ -1962,7 +2021,7 @@ async function acceptDiceEffectCard() {
 
 async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
-  if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion) return;
+  if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || pendingWheelChoice) return;
 
   // Строгий порядок: белые кости всегда активируются ПОСЛЕ обычных
   if (mode === "charged" && (p.rolls || 0) > 0) {
@@ -2075,7 +2134,6 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         return;
       }
 
-      // Фильтрация повторов по правилам
       let poolList = [...FANTASY_EFFECTS[chosenBranch]];
       if (chosenBranch === "pos") {
         const ownedPosNames = new Set(p.active_effects.filter(e => e.kind === "pos").map(e => e.name));
@@ -2163,7 +2221,6 @@ async function useManualInventoryItem(effectId) {
   if (idx === -1) return;
   const item = p.active_effects[idx];
 
-  // Проверка этапа
   if (item.when === "before_wheel" && p.phase !== "wheel") {
     showErr("Этот предмет можно использовать только на этапе колеса до вращения.");
     return;
@@ -2180,8 +2237,8 @@ async function useManualInventoryItem(effectId) {
   p.active_effects.splice(idx, 1);
   showErr("");
 
-  // Символ алчности: 50% провала ручной активации позитивных эффектов в следующем ходу
-  if (item.kind === "pos" && p.modifiers.avariceActive && Math.random() < 0.5) {
+  // Символ алчности работает только на СЛЕДУЮЩЕМ ходу (после хода выпадения) с шансом 50% провала ручных позитивных эффектов
+  if (item.kind === "pos" && p.modifiers.avarice_active_turn && Math.random() < 0.5) {
     showErr(`Символ алчности сработал! Активация «${item.name}» провалилась (предмет израсходован).`);
     await persistPlayer(p);
     return;
@@ -2286,7 +2343,7 @@ async function fetchOraclePool() {
 
 async function moveToWheel() {
   const p = getMyPlayer();
-  if (!p || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion) return;
+  if (!p || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || pendingWheelChoice) return;
   p.modifiers.exchange_offer_pending = false;
   p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
@@ -2451,7 +2508,7 @@ async function placeRouletteBet() {
 
 function spinWheelAction() {
   const p = getMyPlayer();
-  if (!p || spinning || activeSpinSession) return;
+  if (!p || spinning || activeSpinSession || pendingWheelChoice) return;
   const items = getWheelItems(p);
   if (!items.length) return;
 
@@ -2513,7 +2570,6 @@ function getCurrentActiveGame(p) {
   return state.games.find(x => x.id === p.active_game_id) || null;
 }
 
-// Поиск фильмов, сериалов, мультфильмов, мультсериалов и аниме для Красивого черепа
 async function searchMediaCatalog(q) {
   const results = [];
   try {
@@ -2634,15 +2690,12 @@ function closeEndModal() {
   document.getElementById("endModal").classList.remove("open");
 }
 
-// Новая точная формула начисления бросков по времени:
-// Обычные: +1 за завершение/дроп, +1 спустя 5 часов, далее каждые 7 часов (12, 19, 26...)
 function calcTimeNormalDice(hours) {
   const h = Math.max(0, Number(hours) || 0);
   if (h < 5) return 0;
   return 1 + Math.floor((h - 5) / 7);
 }
 
-// Белые: +1 за прохождение, +1 спустя 15 часов, далее каждые 10 часов (25, 35...), но НЕ сверх HLTB!
 function calcTimeWhiteDice(actualHours, hltbHours) {
   const cappedHours = Math.min(Math.max(0, Number(actualHours) || 0), Math.max(0, Number(hltbHours) || 0));
   if (cappedHours < 15) return 0;
@@ -2659,7 +2712,6 @@ async function confirmEndGame() {
   const activeEv = getActiveGlobalEvent();
   const notes = [];
 
-  // Режим просмотра (Красивый череп)
   if (p.modifiers.watchModeActive) {
     const media = p.modifiers.selectedMedia || { title: "Просмотр (~1.5ч)", year: null, cover_url: "" };
     const delta = 30;
@@ -2704,7 +2756,7 @@ async function confirmEndGame() {
       created_at: new Date().toISOString()
     });
 
-    finishTurnAndKeepPersistentState(p, now);
+    advanceTurnLifecycle(p, now);
     closeEndModal();
     await persistPlayer(p);
     await reloadAll();
@@ -2876,13 +2928,14 @@ async function confirmEndGame() {
     created_at: new Date().toISOString()
   });
 
-  finishTurnAndKeepPersistentState(p, now);
+  advanceTurnLifecycle(p, now);
   closeEndModal();
   await persistPlayer(p);
   await reloadAll();
 }
 
-function finishTurnAndKeepPersistentState(p, now) {
+// Завершение текущего хода после отправки отзыва и перевод в следующий ход (Фаза 1: бросок костей)
+function advanceTurnLifecycle(p, now) {
   const keepCharged = Math.max(0, Math.floor(p.modifiers.charged_rolls || 0));
   const keepTraps = Math.max(0, Math.floor(p.modifiers.trap_rolls || 0));
   const keepStreak = p.modifiers.no_drop_streak;
@@ -2894,18 +2947,73 @@ function finishTurnAndKeepPersistentState(p, now) {
   const keepBlockRemovePos = p.modifiers.blockRemovePosCharges || 0;
   const keepBlockNeg = p.modifiers.blockNegCharges || 0;
 
-  const nextAvarice = !!p.modifiers.avarice_next_turn_pending;
-  const nextBloodringWin = !!p.modifiers.bloodring_next_turn_pending;
-  const nextDregs = !!p.modifiers.dregs_next_turn_pending;
+  // Переход эффектов с «текущего хода» на «следующий ход»:
+  // - Если эффект только что выпал (wait_next_turn = true), он становится активным на предстоящий ход (active_turn = true) и остаётся в инвентаре до конца этого следующего хода.
+  // - Если он уже был активен весь этот ход (active_turn = true), то этот ход стал его вторым полным ходом — он сгорает и исчезает из инвентаря.
+  const nextAvariceActive = !!p.modifiers.avarice_wait_next_turn;
+  const nextAvariceWait = false;
 
-  // Ручные предметы, которые игрок не использовал, сохраняются на следующие крутки/игры
-  const keptManualItems = p.active_effects.filter(e => e.modeType === "manual");
-  // Кольцо защиты Гора и Камень очищения, если ещё не сработали, также ждут своего условия
-  const keptGuardItems = p.active_effects.filter(e =>
-    (e.name === "Кольцо защиты Гора" && keepBlockRemovePos > 0) ||
-    (e.name === "Камень очищения" && keepPurging > 0) ||
-    (e.name === "Транспозиционная печь")
-  );
+  const nextBloodringActive = !!p.modifiers.bloodring_next_turn_pending;
+  const nextBloodringWin = !!p.modifiers.bloodring_active_this_turn;
+
+  const nextDregsActive = !!p.modifiers.dregs_next_turn_pending;
+  const nextDregsWait = false;
+
+  const remainingEffects = [];
+  for (const eff of (p.active_effects || [])) {
+    if (eff.name === "Символ алчности") {
+      if (eff.stage === "wait_next_turn") {
+        remainingEffects.push({
+          ...eff,
+          stage: "active_turn",
+          desc: "АКТИВЕН В ЭТОМ ХОДУ: ручная активация позитивных эффектов с шансом 50% проваливается. Исчезнет в конце этого хода."
+        });
+      }
+      // Если уже был в stage === "active_turn", конец второго хода прошёл — не переносим
+      continue;
+    }
+
+    if (eff.name === "Кровавое кольцо Картуса") {
+      if (eff.stage === "wait_next_turn") {
+        remainingEffects.push({
+          ...eff,
+          stage: "active_turn",
+          desc: "АКТИВНО В ЭТОМ ХОДУ: +1 белый кубик за прохождение игры."
+        });
+      }
+      continue;
+    }
+
+    if (eff.name === "Отбросы великой души") {
+      if (eff.stage === "wait_next_turn") {
+        remainingEffects.push({
+          ...eff,
+          stage: "active_turn",
+          desc: "АКТИВНЫ В ЭТОМ ХОДУ: 4 ковенанта глобальных событий дают обратный эффект. Исчезнут в конце этого хода."
+        });
+      }
+      continue;
+    }
+
+    if (eff.name === "Глаза Хранительницы Огня") {
+      // Действовали только в завершившемся ходу — сгорают в конце хода
+      continue;
+    }
+
+    if (eff.modeType === "manual") {
+      remainingEffects.push(eff);
+      continue;
+    }
+
+    if (
+      (eff.name === "Кольцо защиты Гора" && keepBlockRemovePos > 0) ||
+      (eff.name === "Камень очищения" && keepPurging > 0) ||
+      (eff.name === "Транспозиционная печь")
+    ) {
+      remainingEffects.push(eff);
+      continue;
+    }
+  }
 
   p.active_game_id = null;
   p.phase = "dice";
@@ -2914,6 +3022,7 @@ function finishTurnAndKeepPersistentState(p, now) {
   p.last_tick = null;
   p.last_dice = null;
   rollingStep = 0;
+  pendingWheelChoice = null;
 
   p.modifiers = {
     ...defaultMods(),
@@ -2927,14 +3036,19 @@ function finishTurnAndKeepPersistentState(p, now) {
     purgingStoneCharges: keepPurging,
     blockRemovePosCharges: keepBlockRemovePos,
     blockNegCharges: keepBlockNeg,
-    avariceActive: nextAvarice,
+    avarice_wait_next_turn: nextAvariceWait,
+    avarice_active_turn: nextAvariceActive,
+    bloodring_next_turn_pending: false,
+    bloodring_active_this_turn: nextBloodringActive,
     bloodring_white_on_win: nextBloodringWin,
-    dregsActive: nextDregs,
+    next_normal_not_positive: nextBloodringActive,
+    dregs_next_turn_pending: nextDregsWait,
+    dregsActive: nextDregsActive,
     negRolledThisTurn: [],
     usedTurnEffects: []
   };
   normalizeTrapCapMod(p.modifiers, now);
-  p.active_effects = [...keptManualItems, ...keptGuardItems];
+  p.active_effects = remainingEffects;
 }
 
 function syncDraftFromInputs() {
@@ -3272,11 +3386,15 @@ function renderOverlays() {
   const me = getMyPlayer();
   const effectModal = document.getElementById("diceEffectModal");
   const effectBody = document.getElementById("diceEffectModalBody");
+  const wheelModal = document.getElementById("wheelChoiceModal");
+  const wheelBody = document.getElementById("wheelChoiceModalBody");
   const ld = me && !state.inspectedPlayerId ? me.last_dice : null;
   const now = Date.now();
 
   if (ld && rollingStep === 0 && ld.pendingInvasion) {
     const rivals = state.players.filter(x => x.id !== me.id);
+    const availableTargets = rivals.filter(r => !isTargetInvasionCapped(r, now));
+
     effectBody.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
         ${getEffectIconHtml(ld.title, "⚔")}
@@ -3285,21 +3403,25 @@ function renderOverlays() {
           <div class="muted" style="margin-top:4px;">${escapeHtml(ld.desc)}</div>
         </div>
       </div>
-      <div class="muted" style="margin-bottom:8px;">Выберите цель для немедленного вторжения:</div>
-      ${rivals.length ? rivals.map(r => {
-        const rName = cleanNickname(r.name);
-        const rInv = getActiveInvasionsCount(r);
-        const rCap = getDailyInvasionCap(r, now);
-        const capped = rInv >= rCap;
-        return `
-          <button type="button" class="invade-target-btn" ${capped ? "disabled" : ""} onclick="resolvePendingInvasion('${escapeHtml(r.id)}')">
-            <span>⚔️ <b>${escapeHtml(rName)}</b></span>
-            <span class="muted">${rInv}/${rCap} за сутки</span>
-          </button>
-        `;
-      }).join("") : `
-        <p class="muted" style="margin-bottom:10px;">Других игроков пока нет — вторжение придётся применить на себя.</p>
-        <button type="button" class="danger" onclick="resolvePendingInvasion('${escapeHtml(me.id)}')">Применить на себя</button>
+      ${availableTargets.length ? `
+        <div class="muted" style="margin-bottom:8px;">Выберите цель для немедленного вторжения:</div>
+        ${rivals.map(r => {
+          const rName = cleanNickname(r.name);
+          const rInv = getActiveInvasionsCount(r);
+          const rCap = getDailyInvasionCap(r, now);
+          const capped = rInv >= rCap;
+          return `
+            <button type="button" class="invade-target-btn" ${capped ? "disabled" : ""} onclick="resolvePendingInvasion('${escapeHtml(r.id)}')">
+              <span>⚔️ <b>${escapeHtml(rName)}</b></span>
+              <span class="muted">${rInv}/${rCap} за сутки</span>
+            </button>
+          `;
+        }).join("")}
+      ` : `
+        <p class="muted" style="margin-bottom:12px;">Нет доступных целей для вторжения (у других игроков заполнен суточный лимит).</p>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="danger" onclick="fizzlePendingInvasionNoTargets()">Вторжение сгорает</button>
+        </div>
       `}
     `;
     effectModal.classList.add("open");
@@ -3327,6 +3449,28 @@ function renderOverlays() {
     effectModal.classList.add("open");
   } else {
     effectModal.classList.remove("open");
+  }
+
+  if (me && !state.inspectedPlayerId && pendingWheelChoice && !spinning) {
+    const gObj = pendingWheelChoice.gameObj;
+    const canReroll = !pendingWheelChoice.isMini && !pendingWheelChoice.isOracleTrigger && (me.modifiers.rerolls || 0) > 0;
+    wheelBody.innerHTML = `
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+        ${gObj?.cover_url ? `<img src="${escapeHtml(gObj.cover_url)}" alt="" class="game-thumb" />` : `<div class="effect-icon-slot">🎡</div>`}
+        <div style="min-width:0;">
+          <span class="badge special">Выпало на колесе</span>
+          <div style="font-weight:800; font-size:16px; margin-top:4px; color:var(--gold-bright);">${escapeHtml(gObj?.title || "—")}</div>
+          ${gObj?.hltb_hours ? `<div class="muted">HLTB: ${gObj.hltb_hours}ч • Год: ${gObj.release_year || "—"} • Сложность: ${gObj.difficulty || "—"}/10</div>` : ""}
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        ${canReroll ? `<button type="button" onclick="rerollWheelChoice()">Реролл (${me.modifiers.rerolls})</button>` : ""}
+        <button type="button" class="good" onclick="acceptWheelChoice()">Принять</button>
+      </div>
+    `;
+    wheelModal.classList.add("open");
+  } else {
+    wheelModal.classList.remove("open");
   }
 
   const punishedModal = document.getElementById("punishedModal");
@@ -3488,7 +3632,7 @@ function renderProfile() {
   const activeInvCount = getActiveInvasionsCount(p);
   const dailyInvCap = getDailyInvasionCap(p, now);
   const capModInfo = getTrapCapModInfo(p, now);
-  const mustAcceptEffect = !!p.last_dice?.pendingAccept || !!p.last_dice?.pendingInvasion;
+  const mustAcceptEffect = !!p.last_dice?.pendingAccept || !!p.last_dice?.pendingInvasion || !!pendingWheelChoice;
   const hasAnyRollsLeft = (normalCount > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
 
   const readOnlyBannerHtml = isReadOnly
@@ -3507,7 +3651,7 @@ function renderProfile() {
 
     stageHtml = `
       <div class="card">
-        <h2>🎲 Алтарь костей (5 покерных + 6-й артефакт)</h2>
+        <h2>🎲 Фаза 1: Алтарь костей</h2>
         <div class="poker-row">
           ${pokerDice.map(v => renderPipDieHtml(v, dieAnimClass)).join("")}
         </div>
@@ -3538,7 +3682,7 @@ function renderProfile() {
                <button class="primary" onclick="rollSixDiceMode('normal')" ${normalCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Обычный (${normalCount})</button>
                <button class="good" onclick="rollSixDiceMode('charged')" ${whiteCount <= 0 || whiteLockedByNormal || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''} title="${whiteLockedByNormal ? 'Белые кости активируются после обычных бросков' : ''}">Белые души (${whiteCount})</button>
                <button class="danger" onclick="rollSixDiceMode('trap')" ${redCount <= 0 || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Вторжение (${redCount})</button>
-               <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>К колесу ➔</button>
+               <button onclick="moveToWheel()" ${hasAnyRollsLeft || rollingStep !== 0 || mustAcceptEffect ? 'disabled' : ''}>Крутить колесо ➔</button>
              </div>
              ${whiteCount > 0 && whiteLockedByNormal ? `<div class="muted" style="margin-top:8px; font-size:12px;">Белые кости души станут доступны после завершения всех обычных бросков.</div>` : ""}`
         }
@@ -3554,7 +3698,7 @@ function renderProfile() {
     stageHtml = `
       <div class="card">
         <h2>
-          ${isMini ? "🎎 Маленькая кукла" : "🎡 Колесо Судеб"}
+          ${isMini ? "🎎 Фаза 2: Маленькая кукла" : "🎡 Фаза 2: Аукцион и Колесо"}
           <span id="wheelCountdown" class="badge special">${isMini ? "12 сек." : "30 сек."}</span>
         </h2>
         <div class="wheel-wrap">
@@ -3567,7 +3711,7 @@ function renderProfile() {
           </div>
           ${isReadOnly
             ? `<p class="muted" style="margin-top:12px;">Игрок ${escapeHtml(displayName)} крутит колесо.</p>`
-            : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spinWheelAction()" ${spinning ? 'disabled' : ''}>
+            : `<button id="spinBtn" class="primary" style="margin-top:14px;" onclick="spinWheelAction()" ${spinning || pendingWheelChoice ? 'disabled' : ''}>
                  ${spinning ? "Крутится..." : "Испытать судьбу"}
                </button>`
           }
@@ -3593,7 +3737,7 @@ function renderProfile() {
                 <option value="150">+150 очков</option>
                 <option value="250">+250 очков (макс)</option>
               </select>
-              <button class="primary" onclick="placeRouletteBet()" ${spinning ? 'disabled' : ''}>Поставить</button>
+              <button class="primary" onclick="placeRouletteBet()" ${spinning || pendingWheelChoice ? 'disabled' : ''}>Поставить</button>
             </div>
             ${activeBets.length ? `
               <div style="margin-top:10px;">
@@ -3611,9 +3755,9 @@ function renderProfile() {
     const media = p.modifiers.selectedMedia;
     stageHtml = `
       <div class="card">
-        <h2>🎬 Красивый череп: Просмотр (~1.5 часа)</h2>
+        <h2>🎬 Фаза 3: Красивый череп (Просмотр ~1.5ч)</h2>
         <p class="muted" style="margin-bottom:12px;">
-          Выберите фильм, сериал, мультфильм, мультсериал или аниме (хронометраж ~1.5 часа). После просмотра получите <b>+30 душ</b>.
+          Выберите фильм, сериал, мультфильм, мультсериал или аниме (хронометраж ~1.5 часа). После просмотра и отправки отзыва получите <b>+30 душ</b>.
         </p>
         ${!isReadOnly ? `
           <div style="position:relative; margin-bottom:12px;">
@@ -3639,7 +3783,7 @@ function renderProfile() {
           </div>
         ` : ""}
         ${!isReadOnly ? `
-          <button type="button" class="good" onclick="openEndModal('completed')">Просмотрено (+30 душ)</button>
+          <button type="button" class="good" onclick="openEndModal('completed')">Завершить просмотр</button>
         ` : ""}
       </div>
     `;
@@ -3648,7 +3792,7 @@ function renderProfile() {
 
     stageHtml = `
       <div class="card">
-        <h2>🎮 Текущая игра: ${escapeHtml(activeGame.title)}</h2>
+        <h2>🎮 Фаза 3: ${escapeHtml(activeGame.title)}</h2>
         <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">
           ${activeGame.cover_url ? `<img src="${escapeHtml(activeGame.cover_url)}" alt="${escapeHtml(activeGame.title)}" class="game-thumb" />` : ""}
           <div class="muted">
@@ -3728,7 +3872,7 @@ function renderProfile() {
 
                 let canUseNow = false;
                 if (!isReadOnly && e.modeType === "manual") {
-                  if (e.when === "before_wheel" && p.phase === "wheel" && !spinning) canUseNow = true;
+                  if (e.when === "before_wheel" && p.phase === "wheel" && !spinning && !pendingWheelChoice) canUseNow = true;
                   if (e.when === "after_wheel" && p.phase === "playing" && !p.modifiers.watchModeActive) canUseNow = true;
                   if (e.when === "playing" && p.phase === "playing" && !p.modifiers.watchModeActive) canUseNow = true;
                 }
