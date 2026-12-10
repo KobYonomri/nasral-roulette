@@ -410,12 +410,21 @@
 <!-- ЧИТ-МОДАЛКА ДЛЯ ТЕСТОВ -->
 <div class="modal-bg" id="cheatModal">
   <div class="modal">
-    <h3 style="margin-bottom:10px;">🧪 Чит-окошко выдачи эффектов</h3>
-    <p class="muted" style="margin-bottom:12px;">Выбери цель и любой эффект/вторжение, чтобы проверить работу механик.</p>
+    <h3 style="margin-bottom:10px;">🧪 Чит-окошко выдачи кубиков и эффектов</h3>
+    <p class="muted" style="margin-bottom:12px;">Выбери цель — можно быстро выдать доп. кубики или любой эффект/вторжение.</p>
 
     <div style="margin-bottom:10px;">
       <label class="muted">Кому выдать:</label>
-      <select id="cheatTargetSelect" style="margin-top:4px;"></select>
+      <select id="cheatTargetSelect" onchange="updateCheatPreview()" style="margin-top:4px;"></select>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label class="muted" style="display:block; margin-bottom:6px;">Быстрые кубики:</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="sm primary" onclick="cheatGiveDice('normal', 1)">+1 Обычный</button>
+        <button type="button" class="sm good" onclick="cheatGiveDice('white', 1)">+1 Белый</button>
+        <button type="button" class="sm danger" onclick="cheatGiveDice('red', 1)">+1 Вторжения</button>
+      </div>
     </div>
 
     <div style="margin-bottom:10px;">
@@ -674,14 +683,19 @@ const GLOBAL_EVENT_TEMPLATES = [
   { id: "ge_way_of_blue", name: "Поклонение Лазурному Пути", desc: "Следующие 48 часов за прохождение игры игроки получают два броска белых костей вместо одного. Негативные эффекты отнимают только один бросок, а не оба.", hours: 48, doubleWhiteReward: true }
 ];
 
+const GLOBAL_EVENT_TEMPLATE_MAP = new Map(GLOBAL_EVENT_TEMPLATES.map(t => [t.id, t]));
+
 function normalizeGlobalEvent(ev) {
   if (!ev) return null;
-  const catId = ev.categoryId && CATEGORIES[ev.categoryId] ? ev.categoryId : 1;
+  const baseKey = String(ev.id || "").replace(/_\d+$/, "");
+  const tpl = GLOBAL_EVENT_TEMPLATE_MAP.get(baseKey) || GLOBAL_EVENT_TEMPLATES.find(t => ev.name && ev.name.includes(t.name));
+  const merged = tpl ? { ...tpl, ...ev, id: ev.id, name: tpl.name, desc: tpl.desc } : { ...ev };
+  const catId = merged.categoryId && CATEGORIES[merged.categoryId] ? merged.categoryId : 1;
   return {
-    ...ev,
+    ...merged,
     categoryId: catId,
     categoryName: CATEGORIES[catId].name,
-    usesCategoryOfDay: Boolean(ev.usesCategoryOfDay || ev.name === "Поклонение Клинкам Тёмной луны")
+    usesCategoryOfDay: Boolean(merged.usesCategoryOfDay || merged.name === "Поклонение Клинкам Тёмной луны")
   };
 }
 
@@ -714,7 +728,7 @@ let endMode = "completed";
 let wheelDeg = 0;
 let spinning = false;
 let activeSpinSession = null;
-let pendingWheelChoice = null; // { chosenItem, isMini, gameObj }
+let pendingWheelChoice = null;
 let rollingStep = 0;
 let acTimer = null;
 let acResults = [];
@@ -838,7 +852,6 @@ function defaultMods() {
     maxDiff: false,
     fastPenalty: false,
     heavyBurden: false,
-    // Символ алчности: ожидание следующего хода -> активен весь следующий ход -> сгорает после конца второго полного хода
     avarice_wait_next_turn: false,
     avarice_active_turn: false,
     lloyd_suppress_active: false,
@@ -1263,6 +1276,31 @@ function closeCheatModal() {
   document.getElementById("cheatModal").classList.remove("open");
 }
 
+async function cheatGiveDice(diceType, count = 1) {
+  const targetId = document.getElementById("cheatTargetSelect")?.value;
+  const feedbackEl = document.getElementById("cheatFeedback");
+  const target = state.players.find(x => x.id === targetId);
+  if (!target) return;
+
+  const n = Math.max(1, Math.floor(count));
+  let label = "";
+  if (diceType === "normal") {
+    target.rolls = Math.max(0, Math.floor((target.rolls || 0) + n));
+    label = `+${n} обычный кубик`;
+  } else if (diceType === "white") {
+    target.modifiers.charged_rolls = Math.max(0, Math.floor((target.modifiers.charged_rolls || 0) + n));
+    label = `+${n} белый кубик душ`;
+  } else if (diceType === "red") {
+    target.modifiers.trap_rolls = Math.max(0, Math.floor((target.modifiers.trap_rolls || 0) + n));
+    label = `+${n} кубик вторжения`;
+  }
+
+  await commitPlayerState(target);
+  if (feedbackEl) {
+    feedbackEl.textContent = `Выдано (${cleanNickname(target.name)}): ${label}.`;
+  }
+}
+
 function populateCheatEffectOptions() {
   const branch = document.getElementById("cheatBranchSelect")?.value || "pos";
   const effectSel = document.getElementById("cheatEffectSelect");
@@ -1337,7 +1375,6 @@ function acquireEffectIntoPlayer(target, branch, chosen) {
     return `Защита заблокировала «${chosen.name}»!`;
   }
 
-  // Взаимоуничтожение Кольца защиты жизни и Кольца бедствий
   if (chosen.name === "Кольцо защиты жизни") {
     const calamityIdx = target.active_effects.findIndex(e => e.name === "Кольцо бедствий");
     if (calamityIdx >= 0) {
@@ -1355,7 +1392,6 @@ function acquireEffectIntoPlayer(target, branch, chosen) {
     }
   }
 
-  // Взаимоуничтожение Осколка эстуса и Таблицы чемпиона
   if (chosen.name === "Таблица чемпиона" && target.modifiers.minDiff) {
     target.modifiers.minDiff = false;
     const shardIdx = target.active_effects.findIndex(e => e.name === "Осколок эстуса" || e.name === "Осколок эстуса (активен)");
@@ -1380,14 +1416,15 @@ function acquireEffectIntoPlayer(target, branch, chosen) {
   const keepInInv = chosen.modeType === "auto" || branch === "neutral" || branch === "neg";
   if (keepInInv && !chosen.noInventory) {
     if (chosen.name !== "Камень очищения" || (target.modifiers.purgingStoneCharges || 0) > 0) {
+      const stage = chosen.turnsLifespan === 2 ? "wait_next_turn" : (chosen.turnsLifespan === 1 ? "current_turn" : "persistent");
       target.active_effects.push({
         id: Date.now() + Math.random(),
         kind: branch,
         modeType: chosen.modeType || "auto",
+        stage,
         name: chosen.name,
         desc: summary || chosen.desc,
-        upgraded: false,
-        turnsLeft: chosen.turnsLifespan || null
+        upgraded: false
       });
     }
   }
@@ -1667,7 +1704,7 @@ const FANTASY_EFFECTS = {
       p.modifiers.dropPct = 0.25;
       return "При следующем дропе штраф снижен до 25%.";
     }},
-    { name: "Зеленоцвет", modeType: "auto", desc: "Автоматический — один случайный параметр оценки стоимости следующей игры (кроме времени) удваивается. Раскрывается после прохождения.", apply: (p) => {
+    { name: "Зеленоцвет", modeType: "auto", desc: "Автоматический — один случайный параметр оценки следующей игры (кроме времени) удваивается. Раскрывается после прохождения.", apply: (p) => {
       const params = ["сложность", "оценку", "год выпуска", "часы HLTB"];
       p.modifiers.hiddenScoreParam = params[Math.floor(Math.random() * params.length)];
       p.modifiers.scoreMult = 1.25;
@@ -2023,7 +2060,6 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
   if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || pendingWheelChoice) return;
 
-  // Строгий порядок: белые кости всегда активируются ПОСЛЕ обычных
   if (mode === "charged" && (p.rolls || 0) > 0) {
     showErr("Сначала нужно совершить все броски обычных костей!");
     return;
@@ -2237,7 +2273,6 @@ async function useManualInventoryItem(effectId) {
   p.active_effects.splice(idx, 1);
   showErr("");
 
-  // Символ алчности работает только на СЛЕДУЮЩЕМ ходу (после хода выпадения) с шансом 50% провала ручных позитивных эффектов
   if (item.kind === "pos" && p.modifiers.avarice_active_turn && Math.random() < 0.5) {
     showErr(`Символ алчности сработал! Активация «${item.name}» провалилась (предмет израсходован).`);
     await persistPlayer(p);
@@ -2934,7 +2969,6 @@ async function confirmEndGame() {
   await reloadAll();
 }
 
-// Завершение текущего хода после отправки отзыва и перевод в следующий ход (Фаза 1: бросок костей)
 function advanceTurnLifecycle(p, now) {
   const keepCharged = Math.max(0, Math.floor(p.modifiers.charged_rolls || 0));
   const keepTraps = Math.max(0, Math.floor(p.modifiers.trap_rolls || 0));
@@ -2947,9 +2981,6 @@ function advanceTurnLifecycle(p, now) {
   const keepBlockRemovePos = p.modifiers.blockRemovePosCharges || 0;
   const keepBlockNeg = p.modifiers.blockNegCharges || 0;
 
-  // Переход эффектов с «текущего хода» на «следующий ход»:
-  // - Если эффект только что выпал (wait_next_turn = true), он становится активным на предстоящий ход (active_turn = true) и остаётся в инвентаре до конца этого следующего хода.
-  // - Если он уже был активен весь этот ход (active_turn = true), то этот ход стал его вторым полным ходом — он сгорает и исчезает из инвентаря.
   const nextAvariceActive = !!p.modifiers.avarice_wait_next_turn;
   const nextAvariceWait = false;
 
@@ -2969,7 +3000,6 @@ function advanceTurnLifecycle(p, now) {
           desc: "АКТИВЕН В ЭТОМ ХОДУ: ручная активация позитивных эффектов с шансом 50% проваливается. Исчезнет в конце этого хода."
         });
       }
-      // Если уже был в stage === "active_turn", конец второго хода прошёл — не переносим
       continue;
     }
 
@@ -2996,7 +3026,6 @@ function advanceTurnLifecycle(p, now) {
     }
 
     if (eff.name === "Глаза Хранительницы Огня") {
-      // Действовали только в завершившемся ходу — сгорают в конце хода
       continue;
     }
 
