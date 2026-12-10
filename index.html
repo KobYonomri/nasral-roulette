@@ -429,6 +429,8 @@
     <button id="btn-board" class="active" onclick="setTab('board')">Главная</button>
     <button id="btn-profile" onclick="setTab('profile')">Мой профиль</button>
     <button id="btn-pool" onclick="setTab('pool')">Пул игр (<span id="poolCount">0</span>)</button>
+    <button id="btn-cheat" class="danger" onclick="openCheatModal()">🧪 Чит-меню</button>
+    <button id="btn-reset-event" class="danger" onclick="resetEventToFreshStart()">↺ Сбросить ивент</button>
   </div>
   <div class="auth-group" id="authBar">
     <button class="primary" onclick="openAuthModal('login')">Войти</button>
@@ -442,6 +444,44 @@
   <div id="tab-board"></div>
   <div id="tab-profile" style="display:none;"></div>
   <div id="tab-pool" style="display:none;"></div>
+</div>
+
+<!-- ЧИТ-МОДАЛКА ДЛЯ ТЕСТОВ -->
+<div class="modal-bg" id="cheatModal">
+  <div class="modal">
+    <h3 style="margin-bottom:10px;">🧪 Чит-окошко выдачи эффектов</h3>
+    <p class="muted" style="margin-bottom:12px;">Выбери цель и любой эффект/вторжение, чтобы проверить работу механик.</p>
+
+    <div style="margin-bottom:10px;">
+      <label class="muted">Кому выдать:</label>
+      <select id="cheatTargetSelect" style="margin-top:4px;"></select>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label class="muted">Категория:</label>
+      <select id="cheatBranchSelect" onchange="populateCheatEffectOptions()" style="margin-top:4px;">
+        <option value="pos">Положительные эффекты (pos)</option>
+        <option value="neutral">Нейтральные эффекты (neutral)</option>
+        <option value="neg">Негативные эффекты (neg)</option>
+        <option value="traps">Вторжения (traps)</option>
+      </select>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label class="muted">Эффект / вторжение:</label>
+      <select id="cheatEffectSelect" onchange="updateCheatPreview()" style="margin-top:4px;"></select>
+    </div>
+
+    <div id="cheatPreviewBox" class="item-row" style="margin-bottom:14px; display:block;"></div>
+
+    <div id="cheatFeedback" class="muted" style="color:var(--good); margin-bottom:10px;"></div>
+
+    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+      <button type="button" onclick="closeCheatModal()">Закрыть</button>
+      <button type="button" id="cheatInventoryBtn" onclick="cheatGiveToInventory()">В инвентарь</button>
+      <button type="button" class="primary" onclick="cheatApplyNow()">Применить</button>
+    </div>
+  </div>
 </div>
 
 <!-- МОДАЛКА ЭФФЕКТА БРОСКА -->
@@ -1178,6 +1218,209 @@ async function persistPlayer(pl) {
   if (!sb || !state.user || clean.user_id !== state.user.id) return;
   const { error } = await sb.from("players").update(clean).eq("id", clean.id).eq("user_id", state.user.id);
   if (error) showErr(error.message);
+}
+
+function buildFreshStartPlayer(pl, now = Date.now()) {
+  return ensurePlayerShape({
+    ...pl,
+    points: 0,
+    rolls: 3,
+    streak: 0,
+    phase: "dice",
+    active_game_id: null,
+    elapsed_sec: 0,
+    timer_running: false,
+    last_tick: null,
+    own_roulette_pts: 0,
+    enemy_roulette_pts: 0,
+    last_dice: null,
+    modifiers: {
+      ...defaultMods(),
+      daily_invasions_received: 0,
+      daily_invasions_reset_at: now + 24 * 3600 * 1000,
+      usedTurnEffects: []
+    },
+    active_effects: [],
+    traps_inventory: [],
+    global_events: []
+  }, now);
+}
+
+async function resetEventToFreshStart() {
+  if (!state.user) return openAuthModal("login");
+  if (!confirm("Полностью сбросить ивент: очки, все эффекты и глобальные события, вторжения, пройденные игры, ставки и таймеры?")) return;
+
+  showErr("");
+  const now = Date.now();
+  rollingStep = 0;
+  openTrapPickerUid = null;
+  punishedBannerText = "";
+
+  if (sb) {
+    const me = getMyPlayer();
+    if (me) {
+      await sb.from("game_history").delete().eq("player_id", me.id);
+      await sb.from("roulette_bets").delete().eq("bettor_player_id", me.id);
+      await sb.from("roulette_bets").delete().eq("beneficiary_player_id", me.id);
+    }
+
+    const updatedPlayers = [];
+    for (const pl of state.players) {
+      const fresh = buildFreshStartPlayer(pl, now);
+      fresh.updated_at = new Date().toISOString();
+      updatedPlayers.push(fresh);
+      if (pl.user_id === state.user.id) {
+        const { error } = await sb.from("players").update(fresh).eq("id", fresh.id).eq("user_id", state.user.id);
+        if (error) showErr(error.message);
+      }
+    }
+    state.players = updatedPlayers;
+    state.history = state.history.filter(h => !me || h.player_id !== me.id);
+    state.bets = state.bets.filter(b => !me || (b.bettor_player_id !== me.id && b.beneficiary_player_id !== me.id));
+    await reloadAll();
+  } else {
+    state.players = state.players.map(pl => buildFreshStartPlayer(pl, now));
+    state.history = [];
+    state.bets = [];
+    render();
+  }
+}
+
+function openCheatModal() {
+  const targetSel = document.getElementById("cheatTargetSelect");
+  const branchSel = document.getElementById("cheatBranchSelect");
+  const feedbackEl = document.getElementById("cheatFeedback");
+  if (feedbackEl) feedbackEl.textContent = "";
+
+  const me = getMyPlayer();
+  const list = state.players.length ? state.players : (me ? [me] : []);
+  targetSel.innerHTML = list.map(pl => {
+    const isSelf = me && pl.id === me.id;
+    return `<option value="${escapeHtml(pl.id)}" ${isSelf ? "selected" : ""}>${escapeHtml(cleanNickname(pl.name))}${isSelf ? " (Вы)" : ""}</option>`;
+  }).join("");
+
+  if (branchSel && !branchSel.value) branchSel.value = "pos";
+  populateCheatEffectOptions();
+  document.getElementById("cheatModal").classList.add("open");
+}
+
+function closeCheatModal() {
+  document.getElementById("cheatModal").classList.remove("open");
+}
+
+function populateCheatEffectOptions() {
+  const branch = document.getElementById("cheatBranchSelect")?.value || "pos";
+  const effectSel = document.getElementById("cheatEffectSelect");
+  const invBtn = document.getElementById("cheatInventoryBtn");
+  if (!effectSel) return;
+
+  const items = FANTASY_EFFECTS[branch] || [];
+  effectSel.innerHTML = items.map((it, idx) =>
+    `<option value="${idx}">${escapeHtml(it.name)}</option>`
+  ).join("");
+
+  if (invBtn) invBtn.disabled = branch !== "traps";
+  updateCheatPreview();
+}
+
+function updateCheatPreview() {
+  const branch = document.getElementById("cheatBranchSelect")?.value || "pos";
+  const idx = parseInt(document.getElementById("cheatEffectSelect")?.value, 10) || 0;
+  const box = document.getElementById("cheatPreviewBox");
+  const it = (FANTASY_EFFECTS[branch] || [])[idx];
+  if (!box || !it) return;
+
+  const badgeCls = branch === "pos" ? "good" : (branch === "neg" ? "bad" : (branch === "traps" ? "trap" : "neutral"));
+  const kindTag = branch === "traps"
+    ? "Вторжение"
+    : (it.instant ? "Моментальный" : "Длительный / до конца хода");
+
+  box.innerHTML = `
+    <div style="display:flex; align-items:center; gap:10px;">
+      ${getEffectIconHtml(it.name, "🧪")}
+      <div>
+        <span class="badge ${badgeCls}">${escapeHtml(kindTag)}</span>
+        <b style="margin-left:6px; color:var(--gold-bright);">${escapeHtml(it.name)}</b>
+        <div class="muted" style="margin-top:3px;">${escapeHtml(it.desc)}</div>
+      </div>
+    </div>
+  `;
+}
+
+async function commitPlayerState(pl) {
+  const clean = ensurePlayerShape(pl, Date.now());
+  clean.updated_at = new Date().toISOString();
+  const idx = state.players.findIndex(x => x.id === clean.id);
+  if (idx >= 0) state.players[idx] = clean;
+  render();
+
+  if (sb && state.user) {
+    const { error } = await sb.from("players").update(clean).eq("id", clean.id);
+    if (error) showErr(error.message);
+  }
+}
+
+async function cheatGiveToInventory() {
+  const targetId = document.getElementById("cheatTargetSelect")?.value;
+  const idx = parseInt(document.getElementById("cheatEffectSelect")?.value, 10) || 0;
+  const feedbackEl = document.getElementById("cheatFeedback");
+  const target = state.players.find(x => x.id === targetId);
+  const baseTrap = FANTASY_EFFECTS.traps[idx];
+  if (!target || !baseTrap) return;
+
+  const trapObj = { ...baseTrap, uid: "cheat_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) };
+  target.traps_inventory = [...(target.traps_inventory || []), trapObj];
+  await commitPlayerState(target);
+  if (feedbackEl) feedbackEl.textContent = `Вторжение «${baseTrap.name}» добавлено в инвентарь (${cleanNickname(target.name)}).`;
+}
+
+async function cheatApplyNow() {
+  const targetId = document.getElementById("cheatTargetSelect")?.value;
+  const branch = document.getElementById("cheatBranchSelect")?.value || "pos";
+  const idx = parseInt(document.getElementById("cheatEffectSelect")?.value, 10) || 0;
+  const feedbackEl = document.getElementById("cheatFeedback");
+  const target = state.players.find(x => x.id === targetId);
+  if (!target) return;
+
+  if (branch === "traps") {
+    const tr = FANTASY_EFFECTS.traps[idx];
+    if (!tr) return;
+    target.active_effects = [
+      ...(target.active_effects || []),
+      { id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: tr.name, desc: tr.desc }
+    ];
+    await commitPlayerState(target);
+    if (feedbackEl) feedbackEl.textContent = `Применено вторжение «${tr.name}» к ${cleanNickname(target.name)}.`;
+    return;
+  }
+
+  const chosen = (FANTASY_EFFECTS[branch] || [])[idx];
+  if (!chosen) return;
+
+  const badgeKind = branch === "pos" ? "good" : (branch === "neg" ? "bad" : "neutral");
+  const isManualEffect = !chosen.instant || !!chosen.manualUse;
+  let summary = "";
+
+  if (isManualEffect && target.modifiers.avariceActive && Math.random() < 0.5) {
+    summary = `Символ алчности (50%): осечка! «${chosen.name}» не сработал.`;
+    if (!chosen.instant) {
+      target.active_effects.push({ id: Date.now() + Math.random(), kind: branch, name: chosen.name, desc: chosen.desc });
+    }
+  } else if (badgeKind === "neg" && target.modifiers.blockNegCharges > 0) {
+    target.modifiers.blockNegCharges -= 1;
+    summary = `Защита заблокировала «${chosen.name}».`;
+  } else {
+    summary = chosen.apply(target, state);
+    if (chosen.name === "Глаза Хранительницы Огня" && target.modifiers.firekeeperActive && (target.modifiers.charged_rolls || 0) >= 1) {
+      target.modifiers.exchange_offer_pending = true;
+    }
+    if (!chosen.instant) {
+      target.active_effects.push({ id: Date.now() + Math.random(), kind: branch, name: chosen.name, desc: chosen.desc });
+    }
+  }
+
+  await commitPlayerState(target);
+  if (feedbackEl) feedbackEl.textContent = `${chosen.name} (${cleanNickname(target.name)}): ${summary}`;
 }
 
 const DROP_MIN_SEC = 3600;
