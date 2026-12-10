@@ -827,9 +827,12 @@ function defaultMods() {
     daily_invasions_received: 0,
     daily_invasions_reset_at: 0,
     next_normal_not_positive: false,
+    bloodring_next_turn_pending: false,
     skip_charged_next_win: false,
     invert_global_pct_next_turn: false,
+    dregs_next_turn_pending: false,
     exchange_offer_pending: false,
+    firekeeper_next_turn_pending: false,
     oracleMiniWheelActive: false,
     aiOracleGames: [],
     aiOraclePickedGame: null,
@@ -844,8 +847,12 @@ function defaultMods() {
     fastPenalty: false,
     heavyBurden: false,
     rollTax: false,
+    resin_next_turn_pending: false,
     jinxNextRoll: false,
     fumbleChance50: false,
+    avarice_next_turn_pending: false,
+    lloyd_suppress_active: false,
+    lloyd_next_turn_pending: false,
     fogHiddenTarget: null,
     hiddenScoreParam: null,
     nextRollEventBoost: null,
@@ -888,6 +895,10 @@ function ensurePlayerShape(pl, now = Date.now()) {
     mergedMods.daily_invasions_received = 0;
     mergedMods.daily_invasions_reset_at = now + 24 * 3600 * 1000;
   }
+  const normalizedLastDice = pl.last_dice
+    ? { ...pl.last_dice, pendingAccept: !!pl.last_dice.pendingAccept }
+    : null;
+
   return {
     ...pl,
     points: pl.points ?? 0,
@@ -898,7 +909,7 @@ function ensurePlayerShape(pl, now = Date.now()) {
     timer_running: !!pl.timer_running,
     own_roulette_pts: pl.own_roulette_pts ?? 0,
     enemy_roulette_pts: pl.enemy_roulette_pts ?? 0,
-    last_dice: pl.last_dice || null,
+    last_dice: normalizedLastDice,
     modifiers: mergedMods,
     active_effects: Array.isArray(pl.active_effects) ? pl.active_effects : [],
     traps_inventory: Array.isArray(pl.traps_inventory) ? pl.traps_inventory : [],
@@ -1046,7 +1057,8 @@ async function initApp() {
 
     sb.channel("event-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
-        if (rollingStep === 0) reloadAll();
+        const curMe = getMyPlayer();
+        if (rollingStep === 0 && !curMe?.last_dice?.pendingAccept) reloadAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, reloadAll)
       .on("postgres_changes", { event: "*", schema: "public", table: "roulette_bets" }, reloadAll)
@@ -1063,6 +1075,9 @@ async function initApp() {
 async function reloadAll() {
   if (!sb) return;
   try {
+    const prevMe = getMyPlayer();
+    const keepPendingDice = prevMe && prevMe.last_dice?.pendingAccept ? { ...prevMe.last_dice } : null;
+
     const [pRes, gRes, hRes, bRes] = await Promise.all([
       sb.from("players").select("*").order("points", { ascending: false }),
       sb.from("games").select("*").order("id", { ascending: true }),
@@ -1072,7 +1087,15 @@ async function reloadAll() {
     const firstErr = pRes.error || gRes.error || hRes.error || bRes.error;
     showErr(firstErr ? firstErr.message : "");
     const now = Date.now();
-    if (pRes.data) state.players = pRes.data.map(pl => ensurePlayerShape(pl, now));
+    if (pRes.data) {
+      state.players = pRes.data.map(pl => {
+        const shaped = ensurePlayerShape(pl, now);
+        if (keepPendingDice && state.user && shaped.user_id === state.user.id && !shaped.last_dice?.pendingAccept) {
+          shaped.last_dice = keepPendingDice;
+        }
+        return shaped;
+      });
+    }
     if (gRes.data) state.games = gRes.data;
     if (hRes.data) state.history = hRes.data;
     if (bRes.data) state.bets = bRes.data;
@@ -1174,25 +1197,25 @@ setInterval(() => {
       }
     }
   }
-  if (expiredAny && rollingStep === 0) {
+  const curMe = getMyPlayer();
+  if (expiredAny && rollingStep === 0 && !curMe?.last_dice?.pendingAccept) {
     render();
   }
 
-  const me = getMyPlayer();
-  if (!me || state.inspectedPlayerId || me.phase !== "playing" || !me.timer_running || !me.last_tick) return;
-  const diff = Math.floor((now - me.last_tick) / 1000);
+  if (!curMe || state.inspectedPlayerId || curMe.phase !== "playing" || !curMe.timer_running || !curMe.last_tick) return;
+  const diff = Math.floor((now - curMe.last_tick) / 1000);
   if (diff >= 1) {
-    me.elapsed_sec += diff;
-    me.last_tick = now;
+    curMe.elapsed_sec += diff;
+    curMe.last_tick = now;
     const el = document.getElementById("liveClock");
-    if (el) el.textContent = fmtSec(me.elapsed_sec);
+    if (el) el.textContent = fmtSec(curMe.elapsed_sec);
     const baseEl = document.getElementById("liveBasePts");
-    const ag = getCurrentActiveGame(me);
+    const ag = getCurrentActiveGame(curMe);
     if (baseEl && ag) {
-      baseEl.textContent = calcBasePoints(me.elapsed_sec / 3600, ag.hltb_hours);
+      baseEl.textContent = calcBasePoints(curMe.elapsed_sec / 3600, ag.hltb_hours);
     }
     const dropBtn = document.getElementById("dropBtn");
-    if (dropBtn) dropBtn.disabled = me.modifiers.noDrop || me.elapsed_sec < DROP_MIN_SEC;
+    if (dropBtn) dropBtn.disabled = curMe.modifiers.noDrop || curMe.elapsed_sec < DROP_MIN_SEC;
   }
 }, 1000);
 
@@ -1279,6 +1302,11 @@ function evaluatePokerHand(dice5) {
   return { branch: "neg", label: freq[0] === 2 ? "Одна пара" : "Старшая карта" };
 }
 
+function recordUsedTurnEffect(p, effectName) {
+  if (!Array.isArray(p.modifiers.usedTurnEffects)) p.modifiers.usedTurnEffects = [];
+  if (!p.modifiers.usedTurnEffects.includes(effectName)) p.modifiers.usedTurnEffects.push(effectName);
+}
+
 const FANTASY_EFFECTS = {
   pos: [
     { name: "Маленькая душа", instant: true, desc: "Мгновенно даёт +2 очка.", apply: (p) => { p.points += 2; return "+2 очка"; } },
@@ -1299,7 +1327,7 @@ const FANTASY_EFFECTS = {
       p.modifiers.trap_rolls += 1;
       return "+1 красный кубик";
     }},
-    { name: "Косточка возвращения", instant: false, desc: "Даёт +1 реролл текущей/следующей игры.", apply: (p) => {
+    { name: "Косточка возвращения", instant: false, manualUse: true, desc: "Даёт +1 реролл текущей/следующей игры.", apply: (p) => {
       p.modifiers.rerolls += 1;
       return "+1 реролл";
     }},
@@ -1308,7 +1336,7 @@ const FANTASY_EFFECTS = {
       p.modifiers.hiddenScoreParam = params[Math.floor(Math.random() * params.length)];
       return "Параметр оценки скрыт до конца игры";
     }},
-    { name: "Транспозиционная печь", instant: true, desc: "Улучшает активный эффект (дроп до -10%, защита +2 заряда, кольцо +10%).", apply: (p) => {
+    { name: "Транспозиционная печь", instant: true, manualUse: true, desc: "Улучшает активный эффект (дроп до -10%, защита +2 заряда, кольцо +10%).", apply: (p) => {
       if (p.modifiers.dropPct === 0.25) { p.modifiers.dropPct = 0.10; return "Улучшен дроп до -10%"; }
       if (p.modifiers.finalBonusPct > 0) { p.modifiers.finalBonusPct = +(p.modifiers.finalBonusPct + 0.10).toFixed(2); return "Бонус усилен ещё на +10%"; }
       p.modifiers.blockNegCharges += 2;
@@ -1320,16 +1348,17 @@ const FANTASY_EFFECTS = {
       p.modifiers.blockRemovePosCharges += 1;
       return "Защита от снятия баффов активна";
     }},
-    { name: "Камень очищения", instant: true, desc: "Сбрасывает случайный негативный эффект или блокирует следующий.", apply: (p) => {
+    { name: "Камень очищения", instant: true, manualUse: true, desc: "Сбрасывает случайный негативный эффект или блокирует следующий.", apply: (p) => {
       const idx = p.active_effects.findIndex(e => e.kind === "neg");
       if (idx >= 0) {
         const rem = p.active_effects.splice(idx, 1)[0];
+        recordUsedTurnEffect(p, rem.name);
         return `Снят негатив: ${rem.name}`;
       }
       p.modifiers.blockNegCharges += 1;
       return "Защита от следующего негатива активна";
     }},
-    { name: "Белый мелок", instant: false, desc: "Следующая крутка получает бонус события.", apply: (p) => {
+    { name: "Белый мелок", instant: false, manualUse: true, desc: "Следующая крутка получает бонус события.", apply: (p) => {
       const modes = ["pre2012", "post2012", "short8", "cat10"];
       const m = modes[Math.floor(Math.random() * modes.length)];
       const catId = Math.floor(Math.random() * 7) + 1;
@@ -1352,11 +1381,12 @@ const FANTASY_EFFECTS = {
       p.points += delta;
       return `Монета: ${delta >= 0 ? "+" : ""}${delta} очк.`;
     }},
-    { name: "Ржавая золотая монета", instant: true, desc: "Сбрасывает случайный активный эффект.", apply: (p) => {
+    { name: "Ржавая золотая монета", instant: true, manualUse: true, desc: "Сбрасывает случайный активный эффект (считается использованным в ходу).", apply: (p) => {
       if (!p.active_effects.length) return "Сбрасывать нечего";
       const idx = Math.floor(Math.random() * p.active_effects.length);
       const rem = p.active_effects.splice(idx, 1)[0];
-      return `Сброшен: ${rem.name}`;
+      recordUsedTurnEffect(p, rem.name);
+      return `Сброшен (использован): ${rem.name}`;
     }},
     { name: "Список рыцарей", instant: false, desc: "Следующее колесо только из игр случайной локации.", apply: (p) => {
       const catId = Math.floor(Math.random() * 7) + 1;
@@ -1369,18 +1399,14 @@ const FANTASY_EFFECTS = {
     }},
     { name: "Сломанная подвеска", instant: false, desc: "Следующее колесо только из игр до 2012 года.", apply: (p) => { p.modifiers.wheelEra = "pre2012"; return "Колесо: до 2012 года"; } },
     { name: "Род гигантов", instant: false, desc: "Следующее колесо только из игр после 2012 года.", apply: (p) => { p.modifiers.wheelEra = "post2012"; return "Колесо: после 2012 года"; } },
-    { name: "Кровавое кольцо Картуса", instant: false, desc: "За прохождение +1 белый кубик, но следующий обычный бросок — только нейтр./нег.", apply: (p) => {
+    { name: "Кровавое кольцо Картуса", instant: false, desc: "За прохождение +1 белый кубик, а на следующем ходу обычный бросок — только нейтр./нег. (сбрасывается в конце хода).", apply: (p) => {
       p.modifiers.charged_rolls += 1;
-      p.modifiers.next_normal_not_positive = true;
-      return "+1 белый кубик; след. обычный — только нейтр./нег.";
+      p.modifiers.bloodring_next_turn_pending = true;
+      return "+1 белый кубик; на след. ходу обычный бросок — только нейтр./нег.";
     }},
-    { name: "Глаза Хранительницы Огня", instant: true, desc: "Выбор: обменять 1 белый кубик на 3 обычных либо перебросить этот обычный бросок.", apply: (p) => {
-      if ((p.modifiers.charged_rolls || 0) >= 1) {
-        p.modifiers.exchange_offer_pending = true;
-        return "Доступен обмен: 1 белый ➔ 3 обычных (или переброс).";
-      }
-      p.rolls += 1;
-      return "Белых кубиков нет — обычный бросок возвращён для переброса.";
+    { name: "Глаза Хранительницы Огня", instant: true, manualUse: true, desc: "На следующем ходу: выбор между обменом 1 белого кубика на 3 обычных или бесплатным перебросом обычного (сбрасывается в конце хода).", apply: (p) => {
+      p.modifiers.firekeeper_next_turn_pending = true;
+      return "Глаза Хранительницы Огня активны на следующий ход (сброс в конце хода).";
     }}
   ],
   neg: [
@@ -1392,19 +1418,25 @@ const FANTASY_EFFECTS = {
       p.modifiers.fogHiddenTarget = modsList[Math.floor(Math.random() * modsList.length)];
       return "Эффект тумана откроется после прохождения";
     }},
-    { name: "Ключ беглого преступника", instant: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
+    { name: "Ключ беглого преступника", instant: true, manualUse: true, desc: "Сбрасывает активные вторжения на тебе, сохраняя лимит.", apply: (p) => {
       p.modifiers.daily_invasions_received = 0;
       p.active_effects = p.active_effects.filter(e => e.kind !== "trap" && !e.fromTrap);
       return "Активные вторжения сброшены (0/лимит)";
     }},
-    { name: "Символ алчности", instant: false, desc: "Следующий положительный эффект может не сработать с шансом 50%.", apply: (p) => { p.modifiers.fumbleChance50 = true; return "Шанс осечки баффа 50%"; } },
+    { name: "Символ алчности", instant: false, desc: "На следующем ходу эффекты, применяемые вручную (кроме моментальных и авто), с шансом 50% дают осечку и держатся до конца хода.", apply: (p) => {
+      p.modifiers.avarice_next_turn_pending = true;
+      return "Символ алчности заряжен на следующий ход (50% осечка на ручные эффекты, сброс в конце хода)";
+    }},
     { name: "Высушенные пальцы", instant: false, desc: "Увеличивает суточный лимит вторжений на +1 на 24ч.", apply: (p) => {
       p.modifiers.trapCapBonus = (p.modifiers.trapCapBonus || 0) + 1;
       p.modifiers.trapCapBonusExpiresAt = Date.now() + 24 * 3600 * 1000;
       return "Лимит вторжений +1 на 24ч";
     }},
     { name: "Цепь заключённого", instant: false, desc: "Штраф по HLTB: до 10ч (-3), 10–20ч (-6), >20ч (-9).", apply: (p) => { p.modifiers.heavyBurden = true; return "Активен штраф по длительности"; } },
-    { name: "Гнилая смола", instant: false, desc: "-1 очко за каждый бросок костей в следующем ходу.", apply: (p) => { p.modifiers.rollTax = true; return "Налог -1 за каждый бросок в след. ходу"; } },
+    { name: "Гнилая смола", instant: false, desc: "На следующем ходу: -1 очко за каждый бросок костей (сбрасывается в конце хода).", apply: (p) => {
+      p.modifiers.resin_next_turn_pending = true;
+      return "Гнилая смола активна на следующий ход (-1 за бросок, сброс в конце хода)";
+    }},
     { name: "Кости чемпиона", instant: true, desc: "Применяет на себя любое случайное вторжение.", apply: (p) => {
       const tr = pickRandomTrap();
       p.active_effects.push({ id: Date.now() + Math.random(), kind: "trap", fromTrap: true, name: tr.name, desc: tr.desc });
@@ -1432,12 +1464,15 @@ const FANTASY_EFFECTS = {
     }},
     { name: "Табличка чемпиона", instant: false, desc: "Требуется максимальный уровень сложности (кроме режима 1 жизни).", apply: (p) => { p.modifiers.maxDiff = true; return "Требуется макс. сложность"; } },
     { name: "Горящий осколок кости", instant: false, desc: "За победу над следующей игрой не даётся белый кубик.", apply: (p) => { p.modifiers.skip_charged_next_win = true; return "Белый кубик за победу отменён"; } },
-    { name: "Отбросы великой души", instant: false, desc: "На следующий ход эффекты глобальных событий меняются на отрицательные.", apply: (p) => { p.modifiers.invert_global_pct_next_turn = true; return "Глобальные события инвертированы"; } }
+    { name: "Отбросы великой души", instant: false, desc: "На следующем ходу эффекты глобальных событий меняются на отрицательные (сбрасывается в конце хода).", apply: (p) => {
+      p.modifiers.dregs_next_turn_pending = true;
+      return "Отбросы великой души активны на следующий ход (инверсия глобальных %, сброс в конце хода)";
+    }}
   ],
   traps: [
     { id: "t1", name: "Кольцо злого глаза", kind: "vampire", desc: "Цель получит на 6 очков меньше за игру, а ты +3, когда он пройдёт." },
     { id: "t2", name: "Талисман охотника на нежить", kind: "wither", desc: "Цель получит половину положительных модификаторов (кроме времени)." },
-    { id: "t3", name: "Талисмамн Ллойда", kind: "suppressBoost", desc: "На этот ход один случайный эффект цели на увеличение стоимости текущей игры перестаёт работать." },
+    { id: "t3", name: "Талисмамн Ллойда", kind: "suppressBoost", manualUse: true, desc: "На этот ход (сброс в конце хода) один случайный эффект цели на увеличение стоимости текущей игры перестаёт работать." },
     { id: "t4", name: "Кольцо Йорга", kind: "stealCopy", desc: "Копирует активный положительный эффект цели тебе." },
     { id: "t5", name: "Бросок булыжника", kind: "aiTrap", desc: "Добавляет лот «Вмешательство Оракула» (10%) в колесо цели." },
     { id: "t6", name: "Обет молчания", kind: "dispel", desc: "Цель теряет случайный положительный эффект." },
@@ -1495,10 +1530,14 @@ async function useTrapBtn(uid, targetPlayerId) {
 
 async function acceptDiceEffectCard() {
   const p = getMyPlayer();
-  if (!p) return;
-  p.last_dice = null;
+  rollingStep = 0;
   const effectModal = document.getElementById("diceEffectModal");
   if (effectModal) effectModal.classList.remove("open");
+  if (!p) {
+    render();
+    return;
+  }
+  p.last_dice = null;
   await persistPlayer(p);
 }
 
@@ -1583,16 +1622,20 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         desc = chosen.desc;
         badgeKind = chosenBranch === "pos" ? "good" : (chosenBranch === "neg" ? "bad" : "neutral");
 
-        if (badgeKind === "good" && p.modifiers.fumbleChance50) {
-          p.modifiers.fumbleChance50 = false;
-          if (Math.random() < 0.5) summary = `Осечка 50%! «${chosen.name}» не сработал.`;
-        }
-        if (!summary && badgeKind === "neg" && p.modifiers.blockNegCharges > 0) {
+        const isManualEffect = !chosen.instant || !!chosen.manualUse;
+        if (isManualEffect && p.modifiers.avariceActive && Math.random() < 0.5) {
+          summary = `Символ алчности (50%): осечка! «${chosen.name}» не сработал (остаётся до конца хода).`;
+          if (!chosen.instant && (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg")) {
+            p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
+          }
+        } else if (badgeKind === "neg" && p.modifiers.blockNegCharges > 0) {
           p.modifiers.blockNegCharges -= 1;
           summary = `Очищение / защита заблокировала «${chosen.name}»!`;
-        }
-        if (!summary) {
+        } else {
           summary = chosen.apply(p, state);
+          if (chosen.name === "Глаза Хранительницы Огня" && p.modifiers.firekeeperActive && (p.modifiers.charged_rolls || 0) >= 1) {
+            p.modifiers.exchange_offer_pending = true;
+          }
           if (!chosen.instant && (chosenBranch === "pos" || chosenBranch === "neutral" || chosenBranch === "neg")) {
             p.active_effects.push({ id: Date.now() + Math.random(), kind: chosenBranch, name: chosen.name, desc: chosen.desc });
           }
@@ -1620,10 +1663,16 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
 async function acceptChargedExchange() {
   const p = getMyPlayer();
   if (!p || !p.modifiers.exchange_offer_pending) return;
+  if (p.modifiers.avariceActive && Math.random() < 0.5) {
+    recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
+    await persistPlayer(p);
+    return;
+  }
   p.modifiers.exchange_offer_pending = false;
   if ((p.modifiers.charged_rolls || 0) >= 1) {
     p.modifiers.charged_rolls -= 1;
     p.rolls += 3;
+    recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
   }
   await persistPlayer(p);
 }
@@ -1631,7 +1680,13 @@ async function acceptChargedExchange() {
 async function declineChargedExchange() {
   const p = getMyPlayer();
   if (!p) return;
+  if (p.modifiers.avariceActive && Math.random() < 0.5) {
+    recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
+    await persistPlayer(p);
+    return;
+  }
   p.modifiers.exchange_offer_pending = false;
+  recordUsedTurnEffect(p, "Глаза Хранительницы Огня");
   await rollSixDiceMode("normal", true);
 }
 
@@ -1917,7 +1972,13 @@ function spinWheelAction() {
 async function useRerollAction() {
   const p = getMyPlayer();
   if (!p || p.modifiers.rerolls <= 0) return;
+  if (p.modifiers.avariceActive && Math.random() < 0.5) {
+    recordUsedTurnEffect(p, "Косточка возвращения");
+    await persistPlayer(p);
+    return;
+  }
   p.modifiers.rerolls -= 1;
+  recordUsedTurnEffect(p, "Косточка возвращения");
   p.active_game_id = null;
   p.modifiers.aiOraclePickedGame = null;
   p.modifiers.oracleMiniWheelActive = false;
@@ -2020,7 +2081,7 @@ async function confirmEndGame() {
       notes.push(`Спринт <8ч (+${activeEv.shortHltbBonus})`);
     }
 
-    const invSign = p.modifiers.invert_global_pct_next_turn ? -1 : 1;
+    const invSign = p.modifiers.dregsActive ? -1 : 1;
     let pctSum = p.modifiers.finalBonusPct || 0;
     if (activeEv) {
       if (activeEv.pctPre2012 && g.release_year && g.release_year < 2012) {
@@ -2120,11 +2181,19 @@ async function confirmEndGame() {
   const keepTrapBonus = p.modifiers.trapCapBonus;
   const keepTrapBonusExp = p.modifiers.trapCapBonusExpiresAt;
 
+  const nextAvarice = !!p.modifiers.avarice_next_turn_pending;
+  const nextBloodring = !!p.modifiers.bloodring_next_turn_pending;
+  const nextFirekeeper = !!p.modifiers.firekeeper_next_turn_pending;
+  const nextResin = !!p.modifiers.resin_next_turn_pending;
+  const nextDregs = !!p.modifiers.dregs_next_turn_pending;
+
   p.active_game_id = null;
   p.phase = "dice";
   p.elapsed_sec = 0;
   p.timer_running = false;
   p.last_tick = null;
+  p.last_dice = null;
+  rollingStep = 0;
   p.modifiers = {
     ...defaultMods(),
     charged_rolls: keepCharged,
@@ -2133,7 +2202,14 @@ async function confirmEndGame() {
     daily_invasions_received: keepInvCount,
     daily_invasions_reset_at: keepInvReset,
     trapCapBonus: keepTrapBonus,
-    trapCapBonusExpiresAt: keepTrapBonusExp
+    trapCapBonusExpiresAt: keepTrapBonusExp,
+    avariceActive: nextAvarice,
+    next_normal_not_positive: nextBloodring,
+    firekeeperActive: nextFirekeeper,
+    exchange_offer_pending: nextFirekeeper && keepCharged >= 1,
+    rollTax: nextResin,
+    dregsActive: nextDregs,
+    usedTurnEffects: []
   };
   normalizeTrapCapMod(p.modifiers, now);
   p.active_effects = [];
@@ -2481,14 +2557,17 @@ function renderOverlays() {
   const effectBody = document.getElementById("diceEffectModalBody");
   const ld = me && !state.inspectedPlayerId ? me.last_dice : null;
 
-  if (ld && rollingStep === 0 && ld.pendingAccept && ld.title && ld.title !== "Судьба решает...") {
+  if (ld && rollingStep === 0 && ld.pendingAccept) {
+    const titleStr = ld.title || "Эффект броска";
+    const badgeStr = ld.badgeKind || "neutral";
+    const msgStr = ld.summary || ld.desc || "Нажмите «Принять», чтобы продолжить.";
     effectBody.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
-        ${getEffectIconHtml(ld.title, "✦")}
+        ${getEffectIconHtml(titleStr, "✦")}
         <div style="min-width:0;">
-          <span class="badge ${ld.badgeKind}">${escapeHtml(ld.title)}</span>
-          <div style="font-weight:700; margin-top:4px; color:var(--gold-bright);">${escapeHtml(ld.summary || ld.desc || "")}</div>
-          ${ld.desc && ld.summary !== ld.desc ? `<div class="muted" style="margin-top:3px;">${escapeHtml(ld.desc)}</div>` : ""}
+          <span class="badge ${escapeHtml(badgeStr)}">${escapeHtml(titleStr)}</span>
+          <div style="font-weight:700; margin-top:4px; color:var(--gold-bright);">${escapeHtml(msgStr)}</div>
+          ${ld.desc && ld.summary && ld.summary !== ld.desc ? `<div class="muted" style="margin-top:3px;">${escapeHtml(ld.desc)}</div>` : ""}
         </div>
       </div>
       <div style="display:flex; justify-content:flex-end;">
