@@ -743,7 +743,7 @@
   </div>
 </div>
 
-<!-- МОДАЛКА ЭФФЕКТА БРОСКА / ВТОРЖЕНИЯ -->
+<!-- МОДАЛКА ЭФФЕКТА БРОСКА / ВТОРЖЕНИЯ / ВЫБОРА ГЛАЗ -->
 <div class="modal-bg" id="diceEffectModal">
   <div class="modal" id="diceEffectModalBody"></div>
 </div>
@@ -1011,7 +1011,7 @@ let state = {
   history: [],
   bets: [],
   timeline: [],
-  chronicleZoomHours: 0, // 0 = весь ивент, иначе окно в часах (24, 6, 2)
+  chronicleZoomHours: 0,
   chronicleSelectedPlayerId: null,
   chronicleStatTab: "chronicle"
 };
@@ -1403,7 +1403,7 @@ async function initApp() {
     sb.channel("event-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
         const curMe = getMyPlayer();
-        if (!spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion) reloadAll();
+        if (!spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion && !curMe?.modifiers?.exchange_offer_pending) reloadAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "game_history" }, () => {
         if (!spinning && !pendingWheelChoice) reloadAll();
@@ -1431,6 +1431,7 @@ async function reloadAll() {
   try {
     const prevMe = getMyPlayer();
     const keepPendingDice = prevMe && (prevMe.last_dice?.pendingAccept || prevMe.last_dice?.pendingInvasion) ? { ...prevMe.last_dice } : null;
+    const keepExchange = !!(prevMe && prevMe.modifiers?.exchange_offer_pending);
 
     const [pRes, gRes, hRes, bRes, tRes] = await Promise.all([
       sb.from("players").select("*").order("points", { ascending: false }),
@@ -1447,6 +1448,9 @@ async function reloadAll() {
         const shaped = ensurePlayerShape(pl, now);
         if (keepPendingDice && state.user && shaped.user_id === state.user.id && !(shaped.last_dice?.pendingAccept || shaped.last_dice?.pendingInvasion)) {
           shaped.last_dice = keepPendingDice;
+        }
+        if (keepExchange && state.user && shaped.user_id === state.user.id) {
+          shaped.modifiers.exchange_offer_pending = true;
         }
         return shaped;
       });
@@ -1635,6 +1639,10 @@ async function cheatGiveDice(diceType, count = 1) {
     label = `+${n} кубик вторжения`;
   }
 
+  await logTimelineEvent(target.id, "dice_roll", `Чит: ${label}`, {
+    pointsAfter: target.points,
+    meta: { desc: `Выдано через чит-меню: ${label}`, branch: diceType === "red" ? "trap" : "pos" }
+  });
   await commitPlayerState(target);
   if (feedbackEl) {
     feedbackEl.textContent = `Выдано (${cleanNickname(target.name)}): ${label}.`;
@@ -1928,7 +1936,7 @@ setInterval(() => {
     }
   }
   const curMe = getMyPlayer();
-  if (expiredAny && !spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion) {
+  if (expiredAny && !spinning && !pendingWheelChoice && rollingStep === 0 && !curMe?.last_dice?.pendingAccept && !curMe?.last_dice?.pendingInvasion && !curMe?.modifiers?.exchange_offer_pending) {
     render();
   }
 
@@ -2069,11 +2077,11 @@ const FANTASY_EFFECTS = {
       p.modifiers.dropPct = 0.25;
       return "При следующем дропе штраф снижен до 25%.";
     }},
-    { name: "Зеленоцвет", modeType: "auto", desc: "Автоматический — один случайный параметр оценки следующей игры (кроме времени) удваивается. Раскрывается после прохождения.", apply: (p) => {
-      const params = ["сложность", "оценку", "год выпуска", "часы HLTB"];
+    { name: "Зеленоцвет", modeType: "auto", desc: "Автоматический — один случайный параметр оценки следующей игры (кроме оценки времени) удваивается. Раскрывается после прохождения.", apply: (p) => {
+      const params = ["сложность", "оценку", "год выпуска"];
       p.modifiers.hiddenScoreParam = params[Math.floor(Math.random() * params.length)];
       p.modifiers.scoreMult = 1.25;
-      return "Один параметр оценки следующей игры удвоен (раскроется после прохождения).";
+      return "Один параметр оценки следующей игры (кроме оценки времени) удвоен (раскроется после прохождения).";
     }},
     { name: "Белый мелок", modeType: "auto", desc: "Автоматический — на следующий этап колеса работает случайный эффект из 4 глобальных ковенантов на души.", apply: (p) => {
       const modes = ["short8", "pre2012", "post2012", "cat10"];
@@ -2124,7 +2132,7 @@ const FANTASY_EFFECTS = {
         targetEff.desc = "[Усилено] Ручной (до колеса): +25% душ после прохождения игры.";
       } else if (targetEff.name === "Зеленоцвет") {
         p.modifiers.scoreMult = 1.4;
-        targetEff.desc = "[Усилено] Случайный параметр оценки следующей игры получает множитель x2,5.";
+        targetEff.desc = "[Усилено] Случайный параметр оценки следующей игры (кроме оценки времени) получает множитель x2,5.";
       }
       return `Усилен предмет: ${targetEff.name}!`;
     }},
@@ -2167,9 +2175,9 @@ const FANTASY_EFFECTS = {
       recordUsedTurnEffect(p, rem.name);
       return `Сброшен эффект: ${rem.name}`;
     }},
-    { name: "Глаза Хранительницы Огня", modeType: "auto", turnsLifespan: 1, desc: "Нейтральный — в текущем ходу можете отказаться от броска белых костей и получить 3 обычных (переброс при отказе). Действует до конца текущего хода.", apply: (p) => {
+    { name: "Глаза Хранительницы Огня", modeType: "auto", turnsLifespan: 1, isFirekeeperEyes: true, desc: "Нейтральный — в текущем ходу можете отказаться от броска белых костей и получить 3 обычных (переброс при отказе). Действует до конца текущего хода.", apply: (p) => {
       p.modifiers.exchange_offer_pending = true;
-      return "Действует до конца текущего хода: можно обменять белый бросок на 3 обычных или перебросить.";
+      return "Требуется выбор: обменять белый куб на 3 обычных или перебросить.";
     }},
     { name: "Кровавое кольцо Картуса", modeType: "auto", turnsLifespan: 2, desc: "Нейтральный — +1 белый кубик за прохождение игры в следующем ходу, а следующий обычный бросок — только нейтральный/негативный. Действует до конца следующего хода.", apply: (p) => {
       p.modifiers.bloodring_next_turn_pending = true;
@@ -2426,13 +2434,17 @@ async function acceptDiceEffectCard() {
     render();
     return;
   }
+  const triggerExchangeNow = !!(p.last_dice?.triggerFirekeeperPrompt && (p.modifiers.charged_rolls || 0) > 0);
   p.last_dice = null;
+  if (triggerExchangeNow) {
+    p.modifiers.exchange_offer_pending = true;
+  }
   await persistPlayer(p);
 }
 
 async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
   const p = getMyPlayer();
-  if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || pendingWheelChoice) return;
+  if (!p || rollingStep !== 0 || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || p.modifiers?.exchange_offer_pending || pendingWheelChoice) return;
 
   if (mode === "charged" && (p.rolls || 0) > 0) {
     showErr("Сначала нужно совершить все броски обычных костей!");
@@ -2595,6 +2607,12 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         meta: { desc: summary, branch: chosenBranch, hand: evalHand.label }
       });
 
+      const hasWhiteNow = (p.modifiers.charged_rolls || 0) > 0;
+      const triggerFirekeeperPrompt = !!(chosen.isFirekeeperEyes && hasWhiteNow);
+      if (!hasWhiteNow && p.modifiers.exchange_offer_pending) {
+        p.modifiers.exchange_offer_pending = false;
+      }
+
       p.last_dice = {
         poker5,
         handLabel: evalHand.label,
@@ -2603,8 +2621,11 @@ async function rollSixDiceMode(mode = "normal", isFreeReroll = false) {
         specialFace: face6,
         title: chosen.name,
         desc: chosen.desc,
-        summary,
+        summary: triggerFirekeeperPrompt
+          ? `${summary} После принятия карточки откроется обязательный выбор.`
+          : summary,
         badgeKind,
+        triggerFirekeeperPrompt,
         pendingAccept: true
       };
       rollingStep = 0;
@@ -2623,6 +2644,10 @@ async function acceptChargedExchange() {
   if ((p.modifiers.charged_rolls || 0) >= 1) {
     p.modifiers.charged_rolls -= 1;
     p.rolls += 3;
+    await logTimelineEvent(p.id, "dice_roll", "Глаза Хранительницы Огня (-1 бел. / +3 обычн.)", {
+      pointsAfter: p.points,
+      meta: { desc: "Обменян 1 белый куб на 3 обычных броска", branch: "neutral" }
+    });
   }
   await persistPlayer(p);
 }
@@ -2768,7 +2793,7 @@ async function fetchOraclePool() {
 
 async function moveToWheel() {
   const p = getMyPlayer();
-  if (!p || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || pendingWheelChoice) return;
+  if (!p || p.last_dice?.pendingAccept || p.last_dice?.pendingInvasion || p.modifiers?.exchange_offer_pending || pendingWheelChoice) return;
   p.modifiers.exchange_offer_pending = false;
   p.modifiers.oracleMiniWheelActive = false;
   p.phase = "wheel";
@@ -2994,6 +3019,12 @@ async function addSimHours(hrs) {
   const p = getMyPlayer();
   if (!p) return;
   p.elapsed_sec += Math.round(hrs * 3600);
+  const ag = getCurrentActiveGame(p);
+  await logTimelineEvent(p.id, "time_cheat", `+${hrs}ч к таймеру (${ag ? ag.title : "игра"})`, {
+    coverUrl: ag?.cover_url || "",
+    pointsAfter: p.points,
+    meta: { desc: `Добавлено ${hrs}ч (итого ${fmtShortHours(p.elapsed_sec)})` }
+  });
   await persistPlayer(p);
 }
 
@@ -3838,8 +3869,25 @@ function renderOverlays() {
   const wheelBody = document.getElementById("wheelChoiceModalBody");
   const ld = me && !state.inspectedPlayerId ? me.last_dice : null;
   const now = Date.now();
+  const mustChooseFirekeeper = !!(me && !state.inspectedPlayerId && !ld && rollingStep === 0 && me.modifiers?.exchange_offer_pending && (me.modifiers.charged_rolls || 0) > 0);
 
-  if (ld && rollingStep === 0 && ld.pendingInvasion) {
+  if (mustChooseFirekeeper) {
+    effectBody.innerHTML = `
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+        ${getEffectIconHtml("Глаза Хранительницы Огня", "👁")}
+        <div style="min-width:0;">
+          <span class="badge neutral">Глаза Хранительницы Огня</span>
+          <div style="font-weight:700; margin-top:4px; color:var(--gold-bright);">Обязательный выбор перед продолжением</div>
+          <div class="muted" style="margin-top:3px;">Откажитесь от броска белых костей и получите 3 обычных броска, либо откажитесь от обмена и перебросьте.</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
+        <button type="button" onclick="declineChargedExchange()">Перебросить</button>
+        <button type="button" class="good" onclick="acceptChargedExchange()">-1 белый / +3 обычных</button>
+      </div>
+    `;
+    effectModal.classList.add("open");
+  } else if (ld && rollingStep === 0 && ld.pendingInvasion) {
     const rivals = state.players.filter(x => x.id !== me.id);
     const availableTargets = rivals.filter(r => !isTargetInvasionCapped(r, now));
 
@@ -4084,7 +4132,7 @@ function renderProfile() {
   const activeInvCount = getActiveInvasionsCount(p);
   const dailyInvCap = getDailyInvasionCap(p, now);
   const capModInfo = getTrapCapModInfo(p, now);
-  const mustAcceptEffect = !!p.last_dice?.pendingAccept || !!p.last_dice?.pendingInvasion || !!pendingWheelChoice;
+  const mustAcceptEffect = !!p.last_dice?.pendingAccept || !!p.last_dice?.pendingInvasion || !!p.modifiers?.exchange_offer_pending || !!pendingWheelChoice;
   const hasAnyRollsLeft = (normalCount > 0) || (whiteCount > 0) || (redCount > 0) || !!p.modifiers.exchange_offer_pending;
 
   const readOnlyBannerHtml = isReadOnly
@@ -4114,16 +4162,6 @@ function renderProfile() {
             <div class="special-die ${!isReadOnly && rollingStep === 2 ? 'rolling' : ''}">
               ${DS_ASSETS.effectIcons[ld.title] ? `<img src="${escapeHtml(DS_ASSETS.effectIcons[ld.title])}" alt="" onerror="this.style.display='none'" />` : ""}
               <span>Грань #${ld.specialFace || "?"}</span>
-            </div>
-          </div>
-        ` : ""}
-
-        ${!isReadOnly && p.modifiers.exchange_offer_pending && whiteCount > 0 ? `
-          <div class="item-row" style="border-color:var(--good); margin-bottom:12px;">
-            <div><b>Глаза Хранительницы Огня: отказаться от белого броска и получить 3 обычных?</b><div class="muted">Или откажитесь от обмена и перебросьте обычный бросок.</div></div>
-            <div style="display:flex; gap:6px;">
-              <button class="good" onclick="acceptChargedExchange()">Обменять (3 обычн.)</button>
-              <button onclick="declineChargedExchange()">Перебросить</button>
             </div>
           </div>
         ` : ""}
@@ -4467,7 +4505,6 @@ function buildEffectiveTimelineEvents() {
       .sort((a, b) => a.ts - b.ts);
   }
 
-  // Fallback: если таблица timeline_events ещё пустая, восстанавливаем из game_history
   const fallback = [];
   const sortedHist = [...state.history].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const runningPts = {};
@@ -4632,288 +4669,260 @@ function fmtDateTimeShort(ts) {
   const dd = String(d.getDate()).padStart(2, "0");
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${dd}.${mm} ${hh}:${min}`;
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}.${mm} ${hh}:${mi}`;
 }
 
 function renderChronicle() {
+  const nowTs = Date.now();
   const sortedPlayers = [...state.players].sort((a, b) => b.points - a.points);
   const allEvents = buildEffectiveTimelineEvents();
-  const nowTs = Date.now();
 
-  let minTs = allEvents.length ? allEvents[0].ts - 30 * 60000 : nowTs - 6 * 3600000;
-  let maxTs = nowTs + 20 * 60000;
+  let minTs = nowTs - 24 * 3600 * 1000;
+  if (allEvents.length > 0) {
+    minTs = Math.min(allEvents[0].ts - 3600 * 1000, nowTs - 6 * 3600 * 1000);
+  }
+  const maxTs = nowTs + 3600 * 1000;
+
+  let windowStartTs = minTs;
   if (state.chronicleZoomHours > 0) {
-    minTs = nowTs - state.chronicleZoomHours * 3600000;
-  }
-  const totalSpanMs = Math.max(3600000, maxTs - minTs);
-  const spanHours = totalSpanMs / 3600000;
-  const pxPerHour = state.chronicleZoomHours === 2 ? 320 : (state.chronicleZoomHours === 6 ? 170 : (state.chronicleZoomHours === 24 ? 75 : Math.max(48, Math.min(140, 1100 / Math.max(1, spanHours)))));
-  const canvasWidth = Math.max(820, Math.round(spanHours * pxPerHour));
-
-  const tsToX = (ts) => Math.max(0, Math.min(canvasWidth, ((ts - minTs) / totalSpanMs) * canvasWidth));
-
-  // Деления шкалы времени сверху
-  const stepHours = spanHours <= 6 ? 1 : (spanHours <= 24 ? 3 : (spanHours <= 72 ? 6 : 12));
-  const firstTickDate = new Date(minTs);
-  firstTickDate.setMinutes(0, 0, 0);
-  let tickTs = firstTickDate.getTime();
-  const ticksHtml = [];
-  const gridlinesHtml = [];
-
-  while (tickTs <= maxTs) {
-    if (tickTs >= minTs) {
-      const d = new Date(tickTs);
-      const isDayStart = d.getHours() === 0;
-      const x = tsToX(tickTs);
-      const dayLabel = isDayStart ? `<div>${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}</div>` : "";
-      const timeLabel = `<div>${String(d.getHours()).padStart(2, "0")}:00</div>`;
-      ticksHtml.push(`<div class="ruler-tick ${isDayStart ? "day-start" : ""}" style="left:${x}px;">${dayLabel}${timeLabel}</div>`);
-      gridlinesHtml.push(`<div class="lane-gridline ${isDayStart ? "day-start" : ""}" style="left:${x}px;"></div>`);
-    }
-    tickTs += stepHours * 3600000;
+    windowStartTs = Math.max(minTs, nowTs - state.chronicleZoomHours * 3600 * 1000);
   }
 
-  const nowX = tsToX(nowTs);
-  const selectedPid = state.chronicleSelectedPlayerId;
-  const selectedPlayerObj = sortedPlayers.find(p => p.id === selectedPid) || null;
+  const spanHours = Math.max(2, (maxTs - windowStartTs) / 3600000);
+  const pxPerHour = state.chronicleZoomHours === 12
+    ? 95
+    : (state.chronicleZoomHours === 24 ? 62 : (state.chronicleZoomHours === 72 ? 34 : 44));
+  const canvasWidth = Math.max(680, Math.round(spanHours * pxPerHour));
+  const xForTs = (ts) => Math.max(0, Math.min(canvasWidth, ((ts - windowStartTs) / (maxTs - windowStartTs)) * canvasWidth));
 
-  // Левая колонка участников
-  const leftRowsHtml = sortedPlayers.map((pl, idx) => {
-    const rank = idx + 1;
-    const rankCls = rank === 1 ? "top1" : (rank === 2 ? "top2" : (rank === 3 ? "top3" : ""));
-    const ag = getCurrentActiveGame(pl);
-    const statusText = pl.timer_running && ag
-      ? `▶ ${ag.title}`
-      : (pl.phase === "playing" && ag ? `⏸ ${ag.title}` : (pl.phase === "wheel" ? "🎡 Колесо" : "🎲 Алтарь"));
-    return `
-      <div class="chronicle-player-row ${selectedPid === pl.id ? "selected" : ""}" onclick="toggleChroniclePlayer('${escapeHtml(pl.id)}')">
-        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-          <span class="rank-pill ${rankCls}">${rank}</span>
-          <div style="min-width:0;">
-            <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(cleanNickname(pl.name))}</div>
-            <div class="muted" style="font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(statusText)}</div>
-          </div>
-        </div>
-        <div style="text-align:right; flex-shrink:0;">
-          <div style="font-weight:800; color:var(--gold-bright); font-size:13px;">${pl.points}</div>
-          <div class="muted" style="font-size:10px;">душ</div>
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  // Дорожки таймлайна по центру
-  const lanesHtml = sortedPlayers.map(pl => {
-    const pEvents = allEvents.filter(e => e.player_id === pl.id);
-    const { segments, pins } = buildPlayerSegmentsAndPins(pl, pEvents, nowTs);
-
-    const segsHtml = segments.map(seg => {
-      if (seg.endTs < minTs || seg.startTs > maxTs) return "";
-      const x1 = tsToX(Math.max(minTs, seg.startTs));
-      const x2 = tsToX(Math.min(maxTs, seg.endTs));
-      const w = Math.max(26, x2 - x1);
-      const durText = fmtShortHours(Math.max(60, Math.round((seg.endTs - seg.startTs) / 1000)));
-      const stCls = seg.status === "completed" ? "completed" : (seg.status === "dropped" ? "dropped" : (seg.isLive ? "running" : ""));
-      const tipHtml = `
-        <b>${escapeHtml(cleanNickname(pl.name))}</b> • <b>${escapeHtml(seg.title)}</b><br>
-        <span class='muted'>${fmtDateTimeShort(seg.startTs)} — ${fmtDateTimeShort(seg.endTs)} (${durText})</span><br>
-        ${seg.pointsDelta ? `Итог: <b style='color:${seg.pointsDelta >= 0 ? "#86efac" : "#fca5a5"};'>${seg.pointsDelta >= 0 ? "+" : ""}${seg.pointsDelta} душ</b>` : (seg.isLive ? "<span style='color:#86efac;'>● Таймер идёт</span>" : "Отрезок прохождения")}
-      `.replace(/"/g, "&quot;");
-
-      return `
-        <div class="tl-segment ${stCls}"
-             style="left:${x1}px; width:${w}px;"
-             onmouseenter="showChronicleTooltip(event, '${tipHtml}')"
-             onmousemove="moveChronicleTooltip(event)"
-             onmouseleave="hideChronicleTooltip()">
-          ${seg.coverUrl ? `<img src="${escapeHtml(seg.coverUrl)}" alt="" />` : ""}
-          ${w > 58 ? `<span class="tl-seg-title">${escapeHtml(seg.title)}</span>` : ""}
-        </div>
-      `;
-    }).join("");
-
-    const pinsHtml = pins.map(pin => {
-      if (pin.ts < minTs || pin.ts > maxTs) return "";
-      const x = tsToX(pin.ts);
-      const tipHtml = `
-        <b>${escapeHtml(cleanNickname(pl.name))}</b> • <span class='muted'>${fmtDateTimeShort(pin.ts)}</span><br>
-        <b>${escapeHtml(pin.title)}</b><br>
-        ${pin.desc ? `<div class='muted' style='margin-top:2px;'>${escapeHtml(pin.desc)}</div>` : ""}
-        <div style='margin-top:4px; color:var(--gold-bright);'>Баланс: <b>${pin.pointsAfter} душ</b> • Место в топе: <b>#${pin.rankAfter}</b></div>
-      `.replace(/"/g, "&quot;");
-
-      return `
-        ${pin.rankChanged ? `<div class="tl-rank-tag" style="left:${x}px;">#${pin.rankAfter}</div>` : ""}
-        <div class="tl-pin ${pin.kind}"
-             style="left:${x}px;"
-             onmouseenter="showChronicleTooltip(event, '${tipHtml}')"
-             onmousemove="moveChronicleTooltip(event)"
-             onmouseleave="hideChronicleTooltip()">
-          ${escapeHtml(pin.label)}
-        </div>
-      `;
-    }).join("");
-
-    return `
-      <div class="chronicle-lane ${selectedPid === pl.id ? "selected" : ""}">
-        ${gridlinesHtml.join("")}
-        ${segsHtml}
-        ${pinsHtml}
-      </div>
-    `;
-  }).join("");
-
-  // Правая панель «Статистика»
-  const scopeEvents = selectedPid ? allEvents.filter(e => e.player_id === selectedPid) : allEvents;
-  const scopeHistory = selectedPid ? state.history.filter(h => h.player_id === selectedPid) : state.history;
-  const scopeTitle = selectedPlayerObj ? cleanNickname(selectedPlayerObj.name) : "Все участники";
-
-  let statsBodyHtml = "";
-  if (state.chronicleStatTab === "chronicle") {
-    const gameHoursTotal = scopeHistory.reduce((s, h) => s + (Number(h.actual_hours) || 0), 0)
-      + (selectedPlayerObj
-        ? (selectedPlayerObj.elapsed_sec || 0) / 3600
-        : sortedPlayers.reduce((s, pl) => s + (pl.elapsed_sec || 0) / 3600, 0));
-
-    const soulsFromGames = scopeEvents
-      .filter(e => e.event_type === "game_complete" || e.event_type === "game_drop")
-      .reduce((s, e) => s + (e.points_delta || 0), 0);
-    const soulsFromDice = scopeEvents
-      .filter(e => e.event_type === "dice_roll")
-      .reduce((s, e) => s + (e.points_delta || 0), 0);
-    const diceCount = scopeEvents.filter(e => e.event_type === "dice_roll").length;
-    const invCount = scopeEvents.filter(e => e.event_type === "invasion").length;
-
-    const absTotal = Math.max(1, Math.abs(soulsFromGames) + Math.abs(soulsFromDice));
-    const gamePct = Math.min(100, Math.round((Math.max(0, soulsFromGames) / absTotal) * 100));
-    const dicePct = Math.min(100, Math.round((Math.max(0, soulsFromDice) / absTotal) * 100));
-
-    statsBodyHtml = `
-      <div class="stat-bar-row">
-        <div style="display:flex; justify-content:space-between;">
-          <span>🎮 Суммарно в играх</span>
-          <b>${gameHoursTotal.toFixed(1)} ч</b>
-        </div>
-        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:100%;"></div></div>
-      </div>
-      <div class="stat-bar-row">
-        <div style="display:flex; justify-content:space-between;">
-          <span>⚔️ Души с игр (пройдено/дропы)</span>
-          <b style="color:${soulsFromGames >= 0 ? "var(--good)" : "var(--bad)"};">${soulsFromGames >= 0 ? "+" : ""}${soulsFromGames} (${gamePct}%)</b>
-        </div>
-        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${gamePct}%;"></div></div>
-      </div>
-      <div class="stat-bar-row">
-        <div style="display:flex; justify-content:space-between;">
-          <span>🎲 Души с алтаря костей</span>
-          <b style="color:${soulsFromDice >= 0 ? "var(--good)" : "var(--bad)"};">${soulsFromDice >= 0 ? "+" : ""}${soulsFromDice} (${dicePct}%)</b>
-        </div>
-        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${dicePct}%;"></div></div>
-      </div>
-      <div class="stat-bar-row">
-        <div style="display:flex; justify-content:space-between;">
-          <span>🎲 Бросков костей зафиксировано</span>
-          <b>${diceCount}</b>
-        </div>
-      </div>
-      <div class="stat-bar-row">
-        <div style="display:flex; justify-content:space-between;">
-          <span>♦ Вторжений зафиксировано</span>
-          <b>${invCount}</b>
-        </div>
-      </div>
-    `;
-  } else if (state.chronicleStatTab === "games") {
-    const byGame = new Map();
-    for (const h of scopeHistory) {
-      const cur = byGame.get(h.title) || { title: h.title, hours: 0, pts: 0, runs: 0 };
-      cur.hours += Number(h.actual_hours) || 0;
-      cur.pts += Number(h.points_delta) || 0;
-      cur.runs += 1;
-      byGame.set(h.title, cur);
-    }
-    const topGames = [...byGame.values()].sort((a, b) => b.hours - a.hours);
-    const maxH = topGames[0]?.hours || 1;
-    statsBodyHtml = topGames.length === 0
-      ? `<div class="stat-bar-row muted">Завершённых или дропнутых игр пока нет.</div>`
-      : topGames.map(g => {
-          const pct = Math.max(8, Math.round((g.hours / maxH) * 100));
-          return `
-            <div class="stat-bar-row">
-              <div style="display:flex; justify-content:space-between; gap:8px;">
-                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><b>${escapeHtml(g.title)}</b></span>
-                <span style="flex-shrink:0;">${g.hours.toFixed(1)}ч • <b style="color:${g.pts >= 0 ? "var(--good)" : "var(--bad)"};">${g.pts >= 0 ? "+" : ""}${g.pts}</b></span>
-              </div>
-              <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${pct}%;"></div></div>
-            </div>
-          `;
-        }).join("");
-  } else {
-    const maxPts = Math.max(1, ...sortedPlayers.map(p => Math.max(0, p.points)));
-    statsBodyHtml = sortedPlayers.map((pl, i) => {
-      const pct = Math.max(5, Math.round((Math.max(0, pl.points) / maxPts) * 100));
-      const pEventsCnt = allEvents.filter(e => e.player_id === pl.id).length;
-      return `
-        <div class="stat-bar-row" style="cursor:pointer;" onclick="toggleChroniclePlayer('${escapeHtml(pl.id)}')">
-          <div style="display:flex; justify-content:space-between;">
-            <span>#${i + 1} <b>${escapeHtml(cleanNickname(pl.name))}</b> <span class="muted">(${pEventsCnt} соб.)</span></span>
-            <b style="color:var(--gold-bright);">${pl.points} душ</b>
-          </div>
-          <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${pct}%;"></div></div>
-        </div>
-      `;
-    }).join("");
+  const stepHours = state.chronicleZoomHours === 12 ? 1 : (state.chronicleZoomHours === 24 ? 2 : 6);
+  const stepMs = stepHours * 3600 * 1000;
+  const firstTick = Math.ceil(windowStartTs / stepMs) * stepMs;
+  let rulerHtml = "";
+  let gridHtml = "";
+  for (let t = firstTick; t <= maxTs; t += stepMs) {
+    const x = xForTs(t);
+    const d = new Date(t);
+    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const lbl = isMidnight
+      ? `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`
+      : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    rulerHtml += `<div class="ruler-tick ${isMidnight ? "day-start" : ""}" style="left:${x.toFixed(1)}px;">${lbl}</div>`;
+    gridHtml += `<div class="lane-gridline ${isMidnight ? "day-start" : ""}" style="left:${x.toFixed(1)}px;"></div>`;
   }
+  const nowX = xForTs(nowTs);
+  rulerHtml += `<div class="now-cursor" style="left:${nowX.toFixed(1)}px;"></div>`;
+
+  const selectedPl = sortedPlayers.find(p => p.id === state.chronicleSelectedPlayerId) || null;
+  const statsEvents = selectedPl
+    ? allEvents.filter(e => e.player_id === selectedPl.id)
+    : allEvents;
+  const statsHistory = selectedPl
+    ? state.history.filter(h => h.player_id === selectedPl.id)
+    : state.history;
+
+  const doneGames = statsHistory.filter(h => h.status === "completed");
+  const droppedGames = statsHistory.filter(h => h.status === "dropped");
+  const totalPlaySec = statsHistory.reduce((s, h) => s + (Number(h.actual_hours) || 0) * 3600, 0)
+    + (selectedPl ? (selectedPl.elapsed_sec || 0) : state.players.reduce((s, p) => s + (p.elapsed_sec || 0), 0));
+  const avgGameHours = doneGames.length
+    ? (doneGames.reduce((s, h) => s + (Number(h.actual_hours) || 0), 0) / doneGames.length).toFixed(1)
+    : "0.0";
+  const invasionsCount = statsEvents.filter(e => e.event_type === "invasion").length;
+
+  const recentFeed = [...statsEvents].reverse().slice(0, 14);
+  const categoryCounts = {};
+  for (const h of doneGames) {
+    const g = state.games.find(x => x.id === h.game_id || x.title === h.title);
+    const catName = g ? CATEGORIES[getGameCategoryId(g)].name : "Другое";
+    categoryCounts[catName] = (categoryCounts[catName] || 0) + 1;
+  }
+  const sortedCats = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
+  const maxCatVal = sortedCats.length ? sortedCats[0][1] : 1;
 
   document.getElementById("tab-chronicle").innerHTML = `
     <div class="chronicle-toolbar">
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <b style="font-family:'Cinzel',serif; color:var(--gold-bright);">⏳ Хроника марафона</b>
-        <span class="muted">Событий в ленте: <b>${allEvents.length}</b></span>
-        ${selectedPlayerObj ? `<span class="badge special">Фильтр: ${escapeHtml(cleanNickname(selectedPlayerObj.name))} <a href="#" style="color:#fff;margin-left:4px;" onclick="event.preventDefault();toggleChroniclePlayer('${escapeHtml(selectedPlayerObj.id)}')">×</a></span>` : ""}
-      </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <span class="muted" style="font-size:12px;">Масштаб:</span>
-        <button type="button" class="sm ${state.chronicleZoomHours === 0 ? "active" : ""}" onclick="setChronicleZoom(0)">Весь ивент</button>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <b style="color:var(--gold-bright);">Масштаб:</b>
+        <button type="button" class="sm ${state.chronicleZoomHours === 12 ? "active" : ""}" onclick="setChronicleZoom(12)">12ч</button>
         <button type="button" class="sm ${state.chronicleZoomHours === 24 ? "active" : ""}" onclick="setChronicleZoom(24)">24ч</button>
-        <button type="button" class="sm ${state.chronicleZoomHours === 6 ? "active" : ""}" onclick="setChronicleZoom(6)">6ч</button>
-        <button type="button" class="sm ${state.chronicleZoomHours === 2 ? "active" : ""}" onclick="setChronicleZoom(2)">2ч</button>
+        <button type="button" class="sm ${state.chronicleZoomHours === 72 ? "active" : ""}" onclick="setChronicleZoom(72)">3 дня</button>
+        <button type="button" class="sm ${state.chronicleZoomHours === 0 ? "active" : ""}" onclick="setChronicleZoom(0)">Весь ивент</button>
+        ${selectedPl ? `<span class="badge special">Фильтр: ${escapeHtml(cleanNickname(selectedPl.name))}</span>` : ""}
+      </div>
+      <div class="muted" style="font-size:12px;">
+        Наведи на отрезок или метку для деталей • Клик по игроку — фокус статистики
       </div>
     </div>
 
     <div class="chronicle-shell">
+      <!-- Левая колонка: игроки и места -->
       <div class="chronicle-box">
         <div class="chronicle-col-head">
-          <span>Участники</span>
-          <span class="muted" style="font-family:'Inter',sans-serif; font-size:12px;">${sortedPlayers.length}</span>
+          <span>Игроки</span>
+          <span class="muted" style="font-size:11px; font-family:'Inter',sans-serif;">Души</span>
         </div>
-        ${leftRowsHtml || `<div class="muted" style="padding:14px;">Нет участников</div>`}
+        ${sortedPlayers.map((pl, idx) => {
+          const rank = idx + 1;
+          const isSel = state.chronicleSelectedPlayerId === pl.id;
+          const rankCls = rank === 1 ? "top1" : (rank === 2 ? "top2" : (rank === 3 ? "top3" : ""));
+          return `
+            <div class="chronicle-player-row ${isSel ? "selected" : ""}" onclick="toggleChroniclePlayer('${escapeHtml(pl.id)}')">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span class="rank-pill ${rankCls}">#${rank}</span>
+                <div style="min-width:0;">
+                  <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--gold-bright);">
+                    ${escapeHtml(cleanNickname(pl.name))}
+                  </div>
+                  <div class="muted" style="font-size:11px;">${pl.phase === "playing" ? (pl.timer_running ? "▶ В игре" : "⏸ Пауза") : (pl.phase === "wheel" ? "🎡 Колесо" : "🎲 Кости")}</div>
+                </div>
+              </div>
+              <div style="font-weight:800; font-size:14px; color:#f7efe0;">${pl.points}</div>
+            </div>
+          `;
+        }).join("")}
       </div>
 
-      <div class="chronicle-box chronicle-scroll" id="chronicleScrollBox">
-        <div class="chronicle-canvas" style="width:${canvasWidth}px;">
-          <div class="chronicle-ruler">
-            ${ticksHtml.join("")}
+      <!-- Центральная часть: горизонтальный таймлайн -->
+      <div class="chronicle-box">
+        <div class="chronicle-scroll" id="chronicleScrollBox">
+          <div class="chronicle-canvas" style="width:${canvasWidth}px;">
+            <div class="chronicle-ruler">${rulerHtml}</div>
+            ${sortedPlayers.map((pl, idx) => {
+              const rank = idx + 1;
+              const pEvents = allEvents.filter(e => e.player_id === pl.id);
+              const { segments, pins } = buildPlayerSegmentsAndPins(pl, pEvents, nowTs);
+              const isSel = state.chronicleSelectedPlayerId === pl.id;
+
+              const segHtml = segments.map(seg => {
+                const sTs = Math.max(windowStartTs, seg.startTs);
+                const eTs = Math.min(maxTs, Math.max(seg.endTs || nowTs, seg.startTs + 120000));
+                if (eTs <= windowStartTs || sTs >= maxTs) return "";
+                const left = xForTs(sTs);
+                const width = Math.max(24, xForTs(eTs) - left);
+                const statusCls = seg.isLive ? "running" : (seg.status === "completed" ? "completed" : (seg.status === "dropped" ? "dropped" : ""));
+                const tipData = escapeHtml(JSON.stringify({
+                  title: seg.title,
+                  sub: `${fmtDateTimeShort(seg.startTs)} — ${seg.isLive ? "сейчас" : fmtDateTimeShort(seg.endTs || nowTs)}`,
+                  extra: seg.pointsDelta ? `Души: ${seg.pointsDelta >= 0 ? "+" : ""}${seg.pointsDelta}` : (seg.isLive ? "Таймер активен" : "")
+                }));
+                return `
+                  <div class="tl-segment ${statusCls}"
+                       style="left:${left.toFixed(1)}px; width:${width.toFixed(1)}px;"
+                       onmouseenter="showChronicleTooltip(event, JSON.parse(this.dataset.tip).title ? '<b>' + JSON.parse(this.dataset.tip).title + '</b><div class=\\'muted\\'>' + JSON.parse(this.dataset.tip).sub + '</div>' + (JSON.parse(this.dataset.tip).extra ? '<div style=\\'margin-top:3px;color:var(--gold-bright);\\'>' + JSON.parse(this.dataset.tip).extra + '</div>' : '') : '')"
+                       onmousemove="moveChronicleTooltip(event)"
+                       onmouseleave="hideChronicleTooltip()"
+                       data-tip="${tipData}">
+                    ${seg.coverUrl ? `<img src="${escapeHtml(seg.coverUrl)}" alt="" onerror="this.style.display='none'" />` : ""}
+                    <span class="tl-seg-title">${escapeHtml(seg.title)}</span>
+                  </div>
+                `;
+              }).join("");
+
+              const pinHtml = pins.map(pin => {
+                if (pin.ts < windowStartTs || pin.ts > maxTs) return "";
+                const left = xForTs(pin.ts);
+                const pinTip = escapeHtml(JSON.stringify({
+                  title: pin.title,
+                  time: fmtDateTimeShort(pin.ts),
+                  desc: pin.desc,
+                  after: `Итого: ${pin.pointsAfter} душ • #${pin.rankAfter}`
+                }));
+                const rankTag = pin.rankChanged
+                  ? `<div class="tl-rank-tag" style="left:${left.toFixed(1)}px;">#${pin.rankAfter}</div>`
+                  : "";
+                return `
+                  ${rankTag}
+                  <div class="tl-pin ${pin.kind}"
+                       style="left:${left.toFixed(1)}px;"
+                       onmouseenter="showChronicleTooltip(event, '<b>' + JSON.parse(this.dataset.tip).title + '</b><div class=\\'muted\\'>' + JSON.parse(this.dataset.tip).time + '</div>' + (JSON.parse(this.dataset.tip).desc ? '<div style=\\'margin-top:3px;\\'>' + JSON.parse(this.dataset.tip).desc + '</div>' : '') + '<div style=\\'margin-top:3px;color:var(--gold-bright);\\'>' + JSON.parse(this.dataset.tip).after + '</div>')"
+                       onmousemove="moveChronicleTooltip(event)"
+                       onmouseleave="hideChronicleTooltip()"
+                       data-tip="${pinTip}">
+                    ${escapeHtml(pin.label)}
+                  </div>
+                `;
+              }).join("");
+
+              return `
+                <div class="chronicle-lane ${isSel ? "selected" : ""}">
+                  ${gridHtml}
+                  <div class="now-cursor" style="left:${nowX.toFixed(1)}px;"></div>
+                  ${segHtml}
+                  ${pinHtml}
+                </div>
+              `;
+            }).join("")}
           </div>
-          <div class="now-cursor" style="left:${nowX}px;"></div>
-          ${lanesHtml}
         </div>
       </div>
 
+      <!-- Правая колонка: сводка и статы -->
       <div class="chronicle-box chronicle-stats-col">
         <div class="chronicle-col-head">
-          <span>Статистика</span>
-          <span class="muted" style="font-family:'Inter',sans-serif; font-size:11px;">${escapeHtml(scopeTitle)}</span>
+          <span>${selectedPl ? escapeHtml(cleanNickname(selectedPl.name)) : "Общая хроника"}</span>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="sm ${state.chronicleStatTab === "chronicle" ? "active" : ""}" onclick="setChronicleStatTab('chronicle')">Лента</button>
+            <button type="button" class="sm ${state.chronicleStatTab === "stats" ? "active" : ""}" onclick="setChronicleStatTab('stats')">Статы</button>
+          </div>
         </div>
-        <div style="display:flex; gap:4px; padding:8px; border-bottom:1px solid var(--border); background:rgba(20,16,13,0.9);">
-          <button type="button" class="sm ${state.chronicleStatTab === "chronicle" ? "active" : ""}" style="flex:1;" onclick="setChronicleStatTab('chronicle')">Хроника</button>
-          <button type="button" class="sm ${state.chronicleStatTab === "games" ? "active" : ""}" style="flex:1;" onclick="setChronicleStatTab('games')">Игры</button>
-          <button type="button" class="sm ${state.chronicleStatTab === "players" ? "active" : ""}" style="flex:1;" onclick="setChronicleStatTab('players')">Топ</button>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; border-bottom:1px solid var(--border); background:rgba(20,17,14,0.65);">
+          <div class="kpi" style="padding:8px; margin:0;">
+            <div><div class="muted" style="font-size:11px;">Пройдено</div><div class="num" style="font-size:15px;">${doneGames.length}</div></div>
+          </div>
+          <div class="kpi" style="padding:8px; margin:0;">
+            <div><div class="muted" style="font-size:11px;">Дропов</div><div class="num" style="font-size:15px;">${droppedGames.length}</div></div>
+          </div>
+          <div class="kpi" style="padding:8px; margin:0;">
+            <div><div class="muted" style="font-size:11px;">Время в игре</div><div class="num" style="font-size:14px;">${fmtShortHours(totalPlaySec)}</div></div>
+          </div>
+          <div class="kpi" style="padding:8px; margin:0;">
+            <div><div class="muted" style="font-size:11px;">Средняя / Вторж.</div><div class="num" style="font-size:14px;">${avgGameHours}ч • ${invasionsCount}</div></div>
+          </div>
         </div>
-        <div>
-          ${statsBodyHtml}
-        </div>
+
+        ${state.chronicleStatTab === "chronicle"
+          ? `<div style="max-height:460px; overflow-y:auto;">
+               ${recentFeed.length === 0
+                 ? `<div class="muted" style="padding:14px;">Событий пока нет.</div>`
+                 : recentFeed.map(ev => {
+                   const pName = cleanNickname(getPlayerDisplayName(ev.player_id));
+                   const deltaBadge = ev.points_delta !== 0
+                     ? `<b style="color:${ev.points_delta > 0 ? "var(--good)" : "var(--bad)"};">${ev.points_delta > 0 ? "+" : ""}${ev.points_delta}</b>`
+                     : `<span class="muted">#${ev.rank_after}</span>`;
+                   return `
+                     <div class="stat-bar-row" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                       <div style="min-width:0;">
+                         <div class="muted" style="font-size:10px;">${fmtDateTimeShort(ev.ts)} • <b>${escapeHtml(pName)}</b></div>
+                         <div style="font-weight:600; margin-top:2px;">${escapeHtml(ev.title)}</div>
+                       </div>
+                       <div style="flex-shrink:0; text-align:right;">${deltaBadge}</div>
+                     </div>
+                   `;
+                 }).join("")
+               }
+             </div>`
+          : `<div style="padding:10px; max-height:460px; overflow-y:auto;">
+               <div class="muted" style="margin-bottom:8px; font-weight:700;">Пройденные игры по категориям:</div>
+               ${sortedCats.length === 0
+                 ? `<div class="muted">Пока нет завершённых игр.</div>`
+                 : sortedCats.map(([catLabel, cnt]) => {
+                   const pct = Math.max(12, Math.round((cnt / maxCatVal) * 100));
+                   return `
+                     <div class="stat-bar-row" style="padding:7px 0;">
+                       <div style="display:flex; justify-content:space-between; gap:8px;">
+                         <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(catLabel)}</span>
+                         <b>${cnt}</b>
+                       </div>
+                       <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${pct}%;"></div></div>
+                     </div>
+                   `;
+                 }).join("")
+               }
+             </div>`
+        }
       </div>
     </div>
   `;
